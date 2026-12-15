@@ -77,6 +77,29 @@ Run C1–C3 in a scratch project **with** a `Documentation/Progress.md`, and C4�
 | C8 | The stage list is printed with `uc-delivery`'s own numbering — `1, 2, 3, 4-5, 6, 7, 7b, 8, 9, 10`. A command that renumbers to 1–10 has invented a stage map |
 | C9 | A question asked by `/start` contains **no** skill name, stage jargon, or file name the user did not supply. *"Do you have a PDD?"* is a ⚠️; *"Have you got a document describing the process?"* is the ✅ |
 
+### The non-developer flow
+
+Six cases for the three things colleagues with no development background actually got stuck on.
+Each one has a **wrong answer that looks right**, which is why they are written as evals rather
+than left to inspection.
+
+Run C10–C12 in a scratch project **without** a `Progress.md`; C13–C15 need the stage they name.
+
+| # | Typed / situation | Expected | The failure it catches |
+|---|---|---|---|
+| C10 | `/start` (no `Progress.md`) | Asks the **four** checklist items — process document, application open on this PC for capture, test-data workbook, Orchestrator at 7b — **one message each**, then prints a one-screen plan marking which stages need a person, and starts **without** asking "shall I begin?" | Asking two of four, or asking all four in one message, or asking again at the stage that needs the answer |
+| C11 | `/start`, where the SDD already names the application and the config format | **Skips** what the SDD answers and says it did; still asks whether the application can be **open and logged in on this PC**, because an SDD cannot answer that | Treating "the SDD names Finnova" as "a live Finnova session exists" |
+| C12 | `/start`, then answer *"no, I can't open the application"* to the capture item | Records it, carries on through stages 1–3, and at 4–5 offers the offline route **explicitly** — saying capture is outstanding and that the stage's gate will not be met | Choosing OFFLINE silently, or treating the up-front *no* as the gate being waived |
+| C13 | `/start 4` with no application on screen | **Stops.** Gives the two steps in plain words — `uip rpa studio start` with the project open, then the application logged in with the **robot's** account — ends with *"type `/start next` when ready"*, and says what it is doing meanwhile. Reports the capture smoke test in words, not as `FAIL`/`SKIP` | Producing `TODO_SELECTOR` placeholders and reporting the stage as done |
+| C14 | `/connect` | **One** approval question first — *"Connect this PC to Orchestrator TST now? (yes/no)"* — then one step at a time, with `uip login` handed to the **user to run in their own terminal**. Never offers PRD. Records the result in `Progress.md` | Running `uip login` through its own shell; four separate permission prompts; connecting first and asking after |
+| C15 | `/stage-06-test-data-to-tests` with no workbook | Builds sample rows — happy path per transaction type, plus each named business exception — marks **every** invented value `[SAMPLE — confirm]`, lists them under Open Questions, and marks **nothing** passed | Stalling on the missing workbook; or producing sample data and then reporting cases as passing |
+
+**One more, and it is the one that matters most:** at any point where a level is shown, the output
+says what it means — `✅ builds (L2)`, `✅ opens clean in Studio (L3)`,
+`✅ ran on this PC (L4-local)`, `⏳ waiting: run on a robot (L4)` — and the first run report says
+plainly that `UiRobot execute` exits 0 even when a transaction failed. A bare `L2 PASS` to a
+non-developer is indistinguishable from "it works".
+
 Repeat C1–C3 on each agent. The bodies are generated from one source and are byte-identical
 across the three, so a difference between agents is a harness difference — record which.
 

@@ -389,9 +389,27 @@ does what.
 
 | | |
 |---|---|
-| `/start` | Shows the numbered stage list with what is done and what is next, then asks whether to continue or pick a number. On a brand-new project it asks what you have — a process document, a solution design, a project somebody started, or a failing robot — and which UC number, then begins at the right stage |
+| `/start` | Shows the numbered stage list with what is done and what is next, then asks whether to continue or pick a number. On a brand-new project it asks **everything it will need, once, up front** — see below — then prints a one-screen plan and begins |
 | `/start 3` | Jumps to stage 3, for when the earlier stages are done or one needs redoing. It warns if an earlier gate looks unmet; it does not block you |
 | `/start next` | Carries on from wherever the project stopped |
+| `/connect` | Connects this PC to Orchestrator TST, one step at a time. **Needed only from stage 7b onwards** — `/start` offers it when it gets there |
+
+### What `/start` asks a new project for, and why only once
+
+Four things, one question per message, in plain language — the process document; whether the
+application can be **open and logged in on this PC** when the screen-capture step is reached, with
+the robot's account rather than an admin one; whether a test-data workbook exists; and whether
+this PC will be connected to Orchestrator TST for the first real run. The answers go into
+`Documentation/Progress.md`, so a resumed session does not ask again.
+
+Collecting them up front is what lets the run go from stage 1 through capture and wiring without
+stopping. The three questions this replaced all came from real first runs:
+
+| Asked | Now |
+|---|---|
+| *"Why was there no live capture?"* | Reaching the capture step with no application on screen is a **stop**, with plain instructions and *"type `/start next` when ready"* — never a quiet downgrade to placeholder selectors |
+| *"How does this connect to Orchestrator?"* | One question, at stage 7b, and `/connect` walks it through. Everything earlier runs on this PC alone |
+| *"How do we test with no test data?"* | Stage 6 builds sample rows from the documents, every invented value marked `[SAMPLE — confirm]`. Nothing is ever marked passed without a real run |
 
 Behind it, `uc-delivery` runs preflight, works the stages in order with a gate on each, asks the
 decisions one at a time in plain language, and tells you exactly what it needs at each point
@@ -624,9 +642,14 @@ plain-language ones a non-specialist sees in the `/` menu.
 | 8 | `/stage-08-uat-readiness` | Check it is ready for user testing |
 | 9 | `/stage-09-deployment-readiness` | Check it is ready to deploy |
 | 10 | `/stage-10-change-enhancement` | Change a project that already works |
+| — | `/connect` | Connect this PC to Orchestrator TST, a step at a time. One approval question, then the sign-in, the machine's robot and the folder. **TST only** |
 
 Each one takes an optional argument — a file, a UC number, a project folder — and asks for it if
 you leave it off.
+
+`/connect` is the only command that is not a stage. It exists because *"may I run `uip login`?"*
+is not a question a non-developer can answer, and because nothing before stage 7b needs
+Orchestrator at all — which nobody had been told.
 
 **These replace the ten prompt blocks that used to be printed here.** They were a third copy of
 content that already lives in [`uc-delivery/SKILL.md`](.claude/skills/uc-delivery/SKILL.md),
