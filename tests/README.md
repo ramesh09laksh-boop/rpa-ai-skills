@@ -132,9 +132,27 @@ under test would prove only that the script is deterministic.
 tests/capture-pin/
   performer-finnova-unpinned/   Activities [26.10.6], no CLI  -> both must come out [26.10.4]
   performer-web-only/           no Swisscom library; classified by its Web_Nav_System/ folder
+  performer-crlf/               the same, with CRLF endings — what Studio writes on Windows
   dispatcher-untouched/         must come out byte-identical
   already-pinned/               idempotent — a second run must change nothing
 ```
+
+**`performer-crlf` is the one whose absence hurt.** The insertion anchors ended `[ \t]*$`, and
+under `(?m)` .NET's `$` matches *before* the `\n` of a CRLF pair — so the `\r` matched neither
+`[ \t]*` nor `$`, the anchor failed, and `set-capture-pin` exited *"could not find a place to add
+UiPath.UIAutomation.CLI"* on an ordinary `project.json`. **The CLI package could not be added to a
+CRLF project at all.**
+
+It was found **by accident**: the suite had passed for days against those exact fixtures because the
+working copy held LF, and a rebase re-materialised them as CRLF — git had been warning *"LF will be
+replaced by CRLF the next time Git touches it"* on every commit. Six cases failed at once.
+
+So the ending is now an **explicit input** rather than whatever git last did: `case.json` takes
+`"lineEndings": "crlf"` and the runner rewrites the materialised copy before invoking the script.
+A fixture cannot rely on arriving with the endings it was written with, and a test whose coverage
+depends on which day git touched it is not a test. The golden comparison is unaffected — `Read-Text`
+normalises CRLF to LF before comparing — so this case shares `expected.project.json` with
+`performer-web-only`: same content, different bytes, and only one of them used to work.
 
 Each case also asserts **by name** that no other dependency pin moved and that
 `mustRestoreAllDependencies` is unchanged. The byte comparison covers both, but a failure reading

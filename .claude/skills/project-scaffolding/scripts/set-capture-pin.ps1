@@ -422,11 +422,24 @@ foreach ($key in @('UiPath.UIAutomation.Activities', 'UiPath.UIAutomation.CLI'))
     else {
         # Insert immediately after the Activities line, which is where it sorts anyway. If
         # Activities is absent too it has just been inserted, so this always has an anchor.
-        $anchor = [regex]::Match($edited, '(?m)^([ \t]*)"UiPath\.UIAutomation\.Activities"\s*:\s*"[^"]*",?[ \t]*$')
+        #
+        # `(?=\r?$)` is a LOOKAHEAD, and both halves of that matter on a CRLF file.
+        #
+        # The old form ended `[ \t]*$`. Under `(?m)`, .NET's `$` matches before the `\n` of a
+        # CRLF pair, so the `\r` sat between `[ \t]*` and `$` and matched neither: the anchor
+        # failed outright and the script exited "could not find a place to add
+        # UiPath.UIAutomation.CLI" on a perfectly ordinary project.json. **That is what Studio
+        # writes on Windows**, so the CLI package could not be added to a real Windows project at
+        # all -- only to a file that happened to have LF endings.
+        #
+        # It must also not CONSUME the `\r`: the insert below begins with $newline, so inserting
+        # after a consumed `\r` would produce `",\r` + `\r\n...` -- a stray carriage return. The
+        # lookahead leaves the position just before `\r\n`, where prepending $newline is correct.
+        $anchor = [regex]::Match($edited, '(?m)^([ \t]*)"UiPath\.UIAutomation\.Activities"\s*:\s*"[^"]*",?[ \t]*(?=\r?$)')
         if (-not $anchor.Success) {
             if ($key -eq 'UiPath.UIAutomation.Activities') {
                 # No Activities entry at all: add both at the head of the dependencies block.
-                $depsOpen = [regex]::Match($edited, '(?m)^([ \t]*)"dependencies"\s*:\s*\{[ \t]*$')
+                $depsOpen = [regex]::Match($edited, '(?m)^([ \t]*)"dependencies"\s*:\s*\{[ \t]*(?=\r?$)')
                 if (-not $depsOpen.Success) {
                     Say fail 'project.json has no "dependencies" block in the expected shape - not editing it blind'
                     exit 1

@@ -7,7 +7,10 @@ Tag each release (`git tag -a v<x.y> -m ...`) so a project can pin or roll back.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates are ISO.
 
-## [Unreleased] — v0.2.7
+## [v0.2.7] — 2026-12-15
+
+**Merged to `main` on 2026-12-15 via PR #9, and tagged `v0.2.7`.** Rebased onto `main` after
+v0.2.6 so the history is linear; CI green on all ten jobs before merge.
 
 **Find the tools wherever they are, and stop reporting things that are present as absent.**
 
@@ -187,6 +190,26 @@ demo defect"* is not supported by the demo's history, so it is not made.
 - **`-like` treats a backtick as an escape and `[ ]` as a character class**, so test needles
   quoting a command or a version pin matched something other than themselves. All suites use
   `.Contains`.
+
+- **`set-capture-pin` could not add `UiPath.UIAutomation.CLI` to a CRLF `project.json`** — which
+  is what Studio writes on Windows. The insertion anchors ended `[ \t]*$`, and under `(?m)` .NET's
+  `$` matches *before* the `\n` of a CRLF pair, so the `\r` matched neither `[ \t]*` nor `$`: the
+  anchor failed and the script exited *"could not find a place to add UiPath.UIAutomation.CLI"* on
+  an ordinary project. No template ships the CLI package, so **insertion is the normal path**, and
+  it worked only on files that happened to have LF endings.
+
+  Fixed with a lookahead, `[ \t]*(?=\r?$)` — which must match the `\r` *and* must not consume it,
+  since the insert begins with the file's own newline and would otherwise emit a stray carriage
+  return mid-file.
+
+  **Found by accident**, which is the uncomfortable part: the suite had passed for days against
+  those exact fixtures because the working copy held LF, and a rebase re-materialised them as CRLF.
+  Git had been warning *"LF will be replaced by CRLF the next time Git touches it"* on every single
+  commit. So the line ending is now an **explicit fixture input** (`"lineEndings": "crlf"`) rather
+  than whatever git last did, with a dedicated `performer-crlf` case. The runner also no longer
+  **crashes** when the script fails to add the package — a missing dependency under `StrictMode`
+  threw and the suite printed no results at all, detecting the defect and then reporting it as an
+  exception.
 
 - **Dot-sourcing discovery into `preflight` blanked `-ProjectPath`, `-StudioPath` and
   `-RobotPath`.** `find-uipath-tools.ps1` has its own `param()` block naming those three;

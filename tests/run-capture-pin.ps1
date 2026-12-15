@@ -63,6 +63,12 @@ function Read-Text([string] $Path) {
     ([System.IO.File]::ReadAllText($Path) -replace "`r`n", "`n")
 }
 
+function Get-CaseProp {
+    param($Object, [string] $Name, $Default = $null)
+    if ($Object -and $Object.PSObject.Properties[$Name] -and $null -ne $Object.$Name) { return $Object.$Name }
+    return $Default
+}
+
 $caseDirs = @(Get-ChildItem -LiteralPath $caseRoot -Directory | ForEach-Object Name | Sort-Object)
 if ($Case) {
     $unknown = @($Case | Where-Object { $_ -notin $caseDirs })
@@ -176,8 +182,15 @@ function Invoke-DecisionCase {
     # restore is not a licence to relax a pin, so the two things it names are asserted by name.
     if ($Decision.PSObject.Properties['pinAfter'] -and $Decision.pinAfter) {
         $after = ((Read-Text (Join-Path $Work 'project.json')) | ConvertFrom-Json)
-        $act = [string] $after.dependencies.'UiPath.UIAutomation.Activities'
-        $cli = [string] $after.dependencies.'UiPath.UIAutomation.CLI'
+        # Read through PSObject.Properties, not dot-access. Under Set-StrictMode a MISSING
+        # dependency throws instead of returning $null, so when the script under test fails to
+        # add the CLI package the suite died with "The property 'UiPath.UIAutomation.CLI' cannot
+        # be found on this object" and printed no results at all -- the CRLF defect was detected
+        # and then reported as a crash. A suite that cannot describe its own failure is half a
+        # suite.
+        $deps = $after.dependencies.PSObject.Properties
+        $act = if ($deps['UiPath.UIAutomation.Activities']) { [string] $deps['UiPath.UIAutomation.Activities'].Value } else { '(absent)' }
+        $cli = if ($deps['UiPath.UIAutomation.CLI']) { [string] $deps['UiPath.UIAutomation.CLI'].Value } else { '(absent)' }
         $want = [string] $Decision.pinAfter
         $ok = ($act -eq $want -and $cli -eq $want)
         Add-Result $Name 'pin after the restore' $ok `
@@ -218,6 +231,19 @@ try {
         foreach ($item in Get-ChildItem -LiteralPath $dir -Force) {
             if ($item.Name -in 'case.json', 'expected.project.json', 'notes.md') { continue }
             Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $work $item.Name) -Recurse -Force
+        }
+
+        # Line endings are forced here, not committed, because git normalises them on checkout and
+        # a fixture cannot rely on arriving with the endings it was written with. That is not
+        # hypothetical: the CRLF defect below was found only because a rebase happened to
+        # re-materialise these files as CRLF, after the suite had passed for days against the same
+        # bytes with LF. A case that only tests one ending depending on the day is not a test.
+        $eol = [string] (Get-CaseProp $cfg 'lineEndings' 'as-committed')
+        if ($eol -ne 'as-committed') {
+            $pj = Join-Path $work 'project.json'
+            $text = ([System.IO.File]::ReadAllText($pj) -replace "`r`n", "`n")
+            if ($eol -eq 'crlf') { $text = $text -replace "`n", "`r`n" }
+            [System.IO.File]::WriteAllText($pj, $text, [System.Text.UTF8Encoding]::new($false))
         }
 
         $before = Read-Text (Join-Path $work 'project.json')

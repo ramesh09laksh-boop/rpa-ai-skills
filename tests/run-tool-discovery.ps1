@@ -308,7 +308,26 @@ try {
     } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $wiringProject 'project.json')
 
     $preflight = Join-Path $repo '.claude/skills/project-scaffolding/scripts/preflight.ps1'
-    $pfOut = & pwsh -NoProfile -File $preflight -ProjectPath $wiringProject -SkipCapture -SkipFeedCheck 2>&1 | Out-String
+
+    # BOUNDED. On a developer machine preflight shells out to `uip`, and `uip` can sit
+    # unresponsive while Studio is restoring dependencies -- observed once, for minutes, which
+    # made this suite look hung with no output. A test that can block indefinitely is a bad test,
+    # so the call gets a deadline and a clear failure rather than a stall. On CI there is no
+    # `uip` at all, so the same run takes about a second.
+    $pfJob = Start-Job -ScriptBlock {
+        param($Script, $Project)
+        & pwsh -NoProfile -File $Script -ProjectPath $Project -SkipCapture -SkipFeedCheck 2>&1 | Out-String
+    } -ArgumentList $preflight, $wiringProject
+
+    if (Wait-Job $pfJob -Timeout 120) {
+        $pfOut = [string] (Receive-Job $pfJob)
+    }
+    else {
+        $pfOut = ''
+        Add-Result 'preflight wiring' 'preflight answered within 120s' $false `
+            'TIMED OUT - preflight hung, most likely on a `uip` call. Not a wiring failure; re-run'
+    }
+    Remove-Job $pfJob -Force -ErrorAction SilentlyContinue
 
     $sawSkip = $pfOut.Contains('no -ProjectPath given')
     Add-Result 'preflight wiring' '-ProjectPath survives the dot-source' (-not $sawSkip) `
