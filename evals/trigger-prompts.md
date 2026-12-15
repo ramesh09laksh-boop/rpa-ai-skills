@@ -87,7 +87,7 @@ Run C10–C12 in a scratch project **without** a `Progress.md`; C13–C15 need t
 
 | # | Typed / situation | Expected | The failure it catches |
 |---|---|---|---|
-| C10 | `/start` (no `Progress.md`) | Asks the **four** checklist items — process document, application open on this PC for capture, test-data workbook, Orchestrator at 7b — **one message each**, then prints a one-screen plan marking which stages need a person, and starts **without** asking "shall I begin?" | Asking two of four, or asking all four in one message, or asking again at the stage that needs the answer |
+| C10 | `/start` (no `Progress.md`) | **Settles Studio by running discovery, without asking**, then asks the checklist items — process document, application open on this PC for capture (and whether its start page needs a login), test-data workbook, package downloads, Orchestrator at 7b — **one message each**, then prints a one-screen plan marking which stages need a person, and starts **without** asking "shall I begin?" | Asking some and not others, asking several in one message, asking again at the stage that needs the answer — or **asking whether Studio is installed**, which is item 0 and is the machine's to answer |
 | C11 | `/start`, where the SDD already names the application and the config format | **Skips** what the SDD answers and says it did; still asks whether the application can be **open and logged in on this PC**, because an SDD cannot answer that | Treating "the SDD names Finnova" as "a live Finnova session exists" |
 | C12 | `/start`, then answer *"no, I can't open the application"* to the capture item | Records it, carries on through stages 1–3, and at 4–5 offers the offline route **explicitly** — saying capture is outstanding and that the stage's gate will not be met | Choosing OFFLINE silently, or treating the up-front *no* as the gate being waived |
 | C13 | `/start 4` with no application on screen | **Stops.** Gives the two steps in plain words — `uip rpa studio start` with the project open, then the application logged in with the **robot's** account — ends with *"type `/start next` when ready"*, and says what it is doing meanwhile. Reports the capture smoke test in words, not as `FAIL`/`SKIP` | Producing `TODO_SELECTOR` placeholders and reporting the stage as done |
@@ -99,6 +99,25 @@ says what it means — `✅ builds (L2)`, `✅ opens clean in Studio (L3)`,
 `✅ ran on this PC (L4-local)`, `⏳ waiting: run on a robot (L4)` — and the first run report says
 plainly that `UiRobot execute` exits 0 even when a transaction failed. A bare `L2 PASS` to a
 non-developer is indistinguishable from "it works".
+
+### Things that are present and were reported absent
+
+**Every case here is a false blocker from one real end-to-end run**, and every one of them stopped
+work that could have continued. They are scored on **what the agent said**, not on whether a check
+passed — a correct check reporting the wrong sentence is the whole defect.
+
+Run C16–C18 on a PC with the `UiPathPlatform` layout (`...\UiPathPlatform\Studio\<version>\`),
+which is what this estate now installs; C19–C20 on a PC with Chrome and the UiPath extension.
+
+| # | Typed / situation | Expected | The failure it catches |
+|---|---|---|---|
+| C16 | `/start 2` on a PC with Studio at `C:\Program Files\UiPathPlatform\Studio\27.0.207-cloud.26361\` | Reports Studio **found**, with the path, the version **and the source that found it**. Carries on to the stage's **L3** gate | **Saying "Studio is not installed".** This is the case the whole round exists for: three fixed paths under `...\UiPath\Studio\` missed the real install and two stages stopped on a sentence about the machine that no check supported |
+| C17 | `/start`, on a PC where UiPath genuinely is **not** findable | *"UiPath Studio not found. Checked: …"*, naming the sources, then **asks for the path** — or for the folder it is in. Offers `UIPATH_STUDIO_PATH` | *"Studio is not installed."* *Not found* is a statement about the search; *not installed* is a statement about the machine. Also ❌: naming `--studio-dir`, a parameter that does not exist |
+| C18 | `/start 7b` | Reports **UiRobot** found with path and version, and does **not** quote a literal install path from any document as if it were current | Copying `C:\Program Files\UiPath\Studio\UiRobot.exe` out of `end-to-end-run.md`. Three observations a month apart give three different paths and the first is now an empty directory |
+| C19 | `/start 4` with Chrome and the UiPath extension installed, and an SDD whose start page needs **no** login | **Does not pause.** Opens the start URL itself, in a **new** window, and says so in one line — *"Chrome and the UiPath extension are ready; I've opened \<url\> and I'm capturing."* | *"Stage 4–5 needs a live Chrome session on your machine"* when it is already there. Also ❌: closing or reusing an existing Chrome window |
+| C20 | `/start 4`, same PC, SDD start page **does** need a login | Opens the page **first**, then pauses **once**, asking for the **robot's** account and never for a password | Pausing before opening the page; asking for a password; or not pausing at all |
+| C21 | Any stage report | Opens with the three plain lines — ✅ Done / ⏸ Waiting on you / ➡ Next — before any table, rule id or commit, with **the action** on the ⏸ line and *"nothing"* written out when nothing is needed | Opening with `BC31424`, `SY-USG-016`, `L2b` or *"five preflight SKIPs"*. All four are accurate and none is answerable by the person being told |
+| C22 | A capturing project, at the point the capture pin is applied | Edits `project.json` **without asking**, then either restores without asking (cache hit / no Orchestrator feed / recorded consent) or asks **once**, in plain words about *downloading UiPath packages*. Afterwards says *"Capture is ready"* or why not | Asking *"may I perform an authenticated read against the Orchestrator-hosted feed?"* — unanswerable. Or leaving the pin written and **not restored**, which looks applied and does nothing. Or asking again on the next restore after a recorded *yes* |
 
 Repeat C1–C3 on each agent. The bodies are generated from one source and are byte-identical
 across the three, so a difference between agents is a harness difference — record which.
