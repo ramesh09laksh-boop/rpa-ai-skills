@@ -104,19 +104,38 @@ with no role recorded is a capture nobody can trust later.
 `standards` skill, `references/studio-checkpoints.md`, Checkpoint 5. The agent never receives,
 types or is shown its credential.
 
-### Prerequisite — read `project.json` before the first capture command
+### The capture pin — stated here once, for the whole estate
 
-The estate pins **both** packages at `26.10.4`:
+**A project that captures pins both UI Automation packages at `26.10.4`. A project that
+captures nothing leaves them as its template shipped them.** That is the whole rule, and this
+is the only place it is written out; everywhere else points here.
 
 ```json
 "UiPath.UIAutomation.Activities": "[26.10.4]",
 "UiPath.UIAutomation.CLI":        "[26.10.4]"
 ```
 
-**Precheck:** if either is missing, differs from `26.10.4`, or the two differ *from each other*,
-fix it and restore before anything else. A too-old package makes `uip rpa uia` list **zero
-subcommands**, which reads like the CLI being unavailable rather than a version problem. (Keep
-the estate's bracket style, `[26.10.4]`.)
+| | |
+|---|---|
+| **Which projects** | the ones that drive a UI — a Performer whose solution design names Finnova, Avaloq or a website |
+| **Which projects not** | a Dispatcher, which reads an upstream source and enqueues. It drives no UI, so the pin would add a dependency it never loads. `preflight` already skips the capture checks there, and that stays true |
+| **Both packages, same version** | if either is missing, differs from `26.10.4`, or the two differ *from each other*, `uip rpa uia` lists **zero subcommands** — which reads like the CLI being unavailable rather than a version problem |
+| **Bracket style** | `[26.10.4]`, as everything else in `dependencies` |
+
+**Do not read "carries `UiPath.UIAutomation.Activities`" as "captures".** All three REFramework
+templates in this estate carry it, the Dispatcher included. `UiPath.UIAutomation.CLI` is the
+package capture actually needs, and no template ships it.
+
+**Fixing it is a script, not a hand-edit.** The `project-scaffolding` skill,
+`scripts/set-capture-pin.ps1` / `.sh`, sets both entries, adds the CLI package when it is
+missing, refuses on a project that captures nothing, and touches nothing else in
+`project.json` — not the Finnova/Avaloq pins, not `mustRestoreAllDependencies`. Run it when the
+project is scaffolded and again before the first capture; it is idempotent. `preflight` only
+*reports* the pin: it changes nothing, by design, and other documents rely on that.
+
+The pin does not take effect until the packages are restored, and on Automation Suite the feed
+is Orchestrator-hosted, so that restore **signs in**. It is the one ask-first step in this fix —
+the `project.json` edit itself is not, since it touches only the project's own files.
 
 Verified in the estate: a project on the standard Studio 23.10 shipped
 `UiPath.UIAutomation.Activities 23.10.13` and capture worked only once both packages were raised

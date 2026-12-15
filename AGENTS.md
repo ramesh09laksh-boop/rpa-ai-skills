@@ -166,8 +166,10 @@ their name.
 - `--help` on anything, at any depth (`uip rpa uia <verb> --help`, `UiRobot help execute`)
 - `uip --version`, `uip tools list`, `uip login status` — the last one reads the **local** token
   state and authenticates nothing
-- `validate-project`, `lint-skills`, `tests/run-fixtures.ps1`, `preflight` **without**
-  `-FolderPath`
+- `validate-project`, `lint-skills`, `tests/run-fixtures.ps1`, `tests/run-capture-pin.ps1`,
+  `preflight` **without** `-FolderPath`
+- `set-capture-pin` **without** `-Restore` — it edits two lines of the project's own
+  `project.json` and reaches nothing outside the project. With `-Restore` it is on the list below
 - `report-execution-log` — reads the local execution log and nothing else
 - `uip rpa validate` / `build` / `pack` / `analyze` — local, Studio-IPC or compiler, no tenant
 - `uip rpa run` / `debug` of a **`Tests/`** workflow — runs project **sources** locally,
@@ -398,6 +400,18 @@ official `uipath-rpa` skill; the discipline rules and the role precheck are in t
 Requires `UiPath.UIAutomation.Activities` and `UiPath.UIAutomation.CLI` **at the same
 version** (26.10.4 verified in this estate; the official minimum for Activities is 26.10.2) — a
 too-old package makes `uip rpa uia` list zero subcommands.
+
+**One rule, one place.** *A project that captures pins both at `26.10.4`; a project that captures
+nothing leaves them as its template shipped them.* It is written out in
+[`.claude/skills/web/SKILL.md`](.claude/skills/web/SKILL.md), *The capture pin*, and nowhere
+else — `templates/README.md` and the `generating-the-skeleton` reference point at it rather than
+restating it. Applying it is
+[`set-capture-pin.ps1`](.claude/skills/project-scaffolding/scripts/set-capture-pin.ps1) / `.sh`,
+which edits only those two `project.json` entries and refuses on a project that captures nothing.
+**`preflight` stays read-only** — it reports the pin and fixes nothing, and that contract is
+relied on elsewhere in this file. The script's `-Restore` runs `uip rpa restore`, which is on the
+ask-first list above; without the switch it edits `project.json` and reports the restore as
+outstanding.
 
 **Playwright MCP is no longer used.** It inspected pages with a different engine than the
 robot runs, and its output had to be hand-translated into selectors — which is the largest

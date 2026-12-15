@@ -149,7 +149,9 @@ re-captured** — the `web` skill, *Prerequisite — capture under the role the 
 **Steps**
 
 1. Run preflight against the project: `scripts/preflight.sh <project>` (the
-   `project-scaffolding` skill). Fix anything it flags — especially the 26.10.4 capture pin.
+   `project-scaffolding` skill). Fix anything it flags — especially the capture pin, which has
+   its own fix script (the `project-scaffolding` skill, `scripts/set-capture-pin.ps1`) and the
+   `web` skill's *The capture pin* for the rule itself.
 2. Open Studio with the project, so the Studio-IPC commands have a session.
 3. Sign in to the target application yourself, in the browser the capture will drive, **using the
    account at the robot's role** — not your own administrator account.
@@ -162,6 +164,43 @@ a consent banner, an MFA prompt, a stale session warning.
 
 **Never paste the credential**, and never paste a screenshot of a logged-in banking session —
 those contain customer data (`prohibited-practices.md`).
+
+### No live session is a **stop**, never a quiet downgrade
+
+The failure this checkpoint exists to prevent is not a refusal. It is a stage that reaches
+capture, finds nothing to capture, writes `TODO_SELECTOR` everywhere, reports OFFLINE in a line
+nobody reads, and ends looking finished. A colleague with no development background then asks,
+reasonably, *"why was there no live capture?"* — and by then the whole project has been
+scaffolded against placeholders.
+
+So when the stage is reached and no live application session exists: **stop, and say what to do
+in words that assume nothing.** Not "no live session, proceeding OFFLINE":
+
+> I need the application on screen before I can capture anything. Two things, in this order:
+>
+> **1. Start Studio and open this project.** In a terminal:
+> `uip rpa studio start`
+> The capture tool shows no commands at all until Studio has the project open — that is the most
+> common reason capture looks broken.
+>
+> **2. Open <the application> and log in**, with the **robot's account** — not an administrator
+> account. An admin sees buttons the robot never will, and a selector captured against them
+> fails later, on the robot, in a way that is very hard to trace back to here.
+>
+> Then type `/start next` when ready.
+>
+> Meanwhile I am continuing with <the next item that does not depend on capture>.
+
+**OFFLINE mode is chosen by the person, not inferred from the environment.** It applies only when
+they say something equivalent to *"I can't open the application now, continue without capture"*.
+When they do:
+
+- scaffold per the `pdd-sdd-scaffolding` skill, and
+- repeat in the stage summary **and** in `Documentation/Progress.md` that capture is still
+  outstanding, naming the workflows it affects, and
+- **do not let the stage's gate pass.** The gate is every `Documentation/Leaf_Ledger.md` row
+  reading `yes` with each workflow run once against the live application. An offline scaffold
+  meets none of that, and recording it as met is the defect, not the offline work itself.
 
 ---
 

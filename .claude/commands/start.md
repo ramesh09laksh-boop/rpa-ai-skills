@@ -33,15 +33,15 @@ not in its stage table, and do not renumber its stages.
 
    > Continue from stage N, or pick a number?
 
-3. **It does not exist.** Then this is a new project. Ask these two, **one message each**:
+3. **It does not exist.** Then this is a new project. Work the **before-we-start checklist** in
+   `uc-delivery`, `references/before-we-start.md` — it owns the items, their exact wording and
+   where the answers are recorded. Start with these two, **one message each**:
 
    > What have you got to start from — a document describing the process, a document
    > describing the solution, a project folder somebody already started, or a robot that is
    > failing?
 
    > Which UC number is this?
-
-   Then begin at:
 
    | They have | Start at |
    |---|---|
@@ -50,7 +50,19 @@ not in its stage table, and do not renumber its stages.
    | a project folder already started | read it, then the first stage whose gate is unmet |
    | a robot that is failing | stage 10 |
 
-   Say which stage you chose and why, in one line, before you start it.
+   Then ask the rest of the checklist, still one message each, **skipping anything the solution
+   design or an existing `Progress.md` already answers** — whether the application can be open
+   and logged in on this PC when the capture step is reached, whether a test-data workbook
+   exists, and whether this PC will be connected to Orchestrator TST at stage 7b.
+
+   **Ask everything in one pass, up front.** The point is that the run then goes from stage 1
+   through capture and wiring without stopping to ask what could have been asked on the first
+   screen. Record every answer in `Documentation/Progress.md` so a resumed session does not
+   ask again.
+
+   Then **print the one-screen plan** — what will happen, and where it will pause for a person —
+   say which stage you chose and why in one line, and start. Do not ask whether to begin: the
+   checklist was the asking.
 
 **A stage number** — run that stage. `4`, `5` and `4-5` all mean the single 4–5 loop; `7b` is
 its own stage. Anything that is not a stage in the list: say so and show the list rather than
@@ -98,3 +110,12 @@ Print it with these numbers exactly. They are `uc-delivery`'s own and are never 
 - **Ask the decisions one at a time, in plain language.** The person running this is not
   expected to know which skill, stage, template or framework file is involved — keep those words
   out of the questions.
+- **Never choose OFFLINE capture for the user.** Reaching the capture step with no application on
+  screen is a **stop**, with plain instructions and *"type `/start next` when ready"* — not a
+  silent downgrade to `TODO_SELECTOR` placeholders. `uc-delivery` owns the wording.
+- **Offer `/connect` when stage 7b needs Orchestrator and no connection is recorded.** Nothing
+  before 7b needs it; say that once rather than leaving the person to wonder why they were asked.
+- **Say what each level means wherever one is shown** — `✅ builds (L2)`,
+  `✅ opens clean in Studio (L3)`, `✅ ran on this PC (L4-local)`,
+  `⏳ waiting: run on a robot (L4)`. And that `UiRobot execute` exits 0 even when a transaction
+  failed, so the result comes from the logs and the acceptance table, never the exit code.

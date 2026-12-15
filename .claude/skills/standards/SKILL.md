@@ -183,7 +183,13 @@ the names to avoid: `references/naming-conventions.md`. The checker reports an u
   like and **what to paste back**
 - `references/test-data.md` — ingesting a business test-data workbook: mapping its Config sheet
   onto Settings/Constants/Assets, why the provenance column matters more than the value, work
-  items that depend on each other, and turning NegativeData into Business-exception tests
+  items that depend on each other, turning NegativeData into Business-exception tests, and
+  **what to do when there is no workbook** — sample rows, every invented value marked
+  `[SAMPLE — confirm]`, and still nothing marked passed without a run
+- `references/connecting-to-orchestrator.md` — connecting **this PC** to Orchestrator TST, a step
+  at a time, for someone who has not done it: why nothing before stage 7b needs it, the single
+  approval question, `uip login` (which the person runs in **their own** terminal), connecting
+  the machine's robot through UiPath Assistant, and choosing the folder. Behind `/connect`
 - `references/mocking.md` — building against an application you cannot reach: mark it `[MOCK]`
   in both the DisplayName and the annotation, what may and may not be mocked, and why a mocked
   run reaches **L3 at most** and never L4

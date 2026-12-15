@@ -78,9 +78,15 @@ Three consequences worth stating plainly:
   package, so an older one has to be named by exact version string.
 - **`in_ENV` is an estate addition, not stock REFramework.** The generated `Main.xaml` has no
   `x:Members` at all, so the whole `Config_<ENV>` mechanism has to be added.
-- **The capture pin and the template pin disagree.** 26.10.1 brings
-  `UiPath.UIAutomation.Activities [26.10.6]`, while selector capture with `uip rpa uia` is
-  verified at `26.10.4` (see the `web` skill). Reconcile deliberately; do not let `init` decide it.
+- **The capture pin and the template pin disagree, and there is one rule for it.** 26.10.1 brings
+  `UiPath.UIAutomation.Activities [26.10.6]`; selector capture with `uip rpa uia` needs that
+  package **and** `UiPath.UIAutomation.CLI` at `26.10.4`. The rule — **a project that captures
+  pins both at `26.10.4`; a project that captures nothing leaves them as its template shipped
+  them** — is stated once, in
+  [`.claude/skills/web/SKILL.md`](../.claude/skills/web/SKILL.md), *The capture pin*. This file
+  does not restate it and must not disagree with it. Applying it is
+  [`set-capture-pin.ps1`](../.claude/skills/project-scaffolding/scripts/set-capture-pin.ps1),
+  not a hand-edit and not something `init` decides.
 
 **Never mix `Framework/` files across template versions.** The 25.10.1 xlsx-config
 `InitAllSettings.xaml` dropped into a 26.10 skeleton produced a `BC31424` compile error that

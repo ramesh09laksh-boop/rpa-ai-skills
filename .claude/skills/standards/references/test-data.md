@@ -141,6 +141,41 @@ A case marked `To verify` or `BLOCKED` in the source workbook stays that way. **
 test passed without running it** — that is the one rule in the testing stage, and a status
 inherited from a document is not a run. Nothing in `Tests/` may be invoked from `Process.xaml`.
 
+## When there is no workbook at all
+
+A stage that waits for a test-data workbook nobody has is a stage that stalls. The analyst may
+never have produced one; on a first automation the person running the build often does not know
+one was expected. **Build sample data instead, and mark every invented value.**
+
+Say what is happening first, in one line: *"No workbook, so I will build sample rows from the
+documents. Everything I invent is marked for you to confirm — nothing counts as tested until a
+real run."*
+
+**What to build**, from the SDD and any worked examples in the PDD:
+
+- the **happy path for each transaction type** the SDD defines — one row each, not one row
+  overall;
+- **each named business exception** — the refusals the SDD says the application makes, as
+  `NegativeData` rows, each asserting a correct refusal with the application's own message text;
+- the 0-transaction guard case, which comes from no document at all — see above.
+
+**What to mark.** Every value that came from you rather than from a document gets
+`[SAMPLE — confirm]` next to it, and every one is listed in `Documentation/Progress.md` under
+**Open Questions**. A value read verbatim out of the PDD is not a sample and is not marked —
+say which document and section it came from instead.
+
+**What a sample row is not:**
+
+| | |
+|---|---|
+| **Not observed data.** | Provenance stays non-`Observed`, so any `Config` row derived from one keeps `[UC-SPECIFIC — replace]` and stays an Open Question. The `Status` column rule above applies unchanged |
+| **Not a pass.** | The existing rule stands without exception — **no test case is marked passed without a run.** A plausible row and a green-looking suite are exactly how a project reaches UAT having tested nothing |
+| **Not real data.** | Invent values that are obviously synthetic. Never copy a customer identifier, account number, name or amount out of a production screenshot, an e-mail or a sample extract — see `prohibited-practices.md` in the `security` skill |
+| **Not a credential.** | Sample sign-in details are still credentials. The rule below applies to them too |
+
+Sample data is a way to keep moving, not a substitute for the workbook. Ask for the real one
+again at stage 7, when the person can see what it is for.
+
 ## `Accounts` and any credential fixture → nowhere
 
 A test-data workbook with an `Accounts` sheet, or a sibling `test_data.json` holding sign-in
@@ -168,4 +203,6 @@ create one.
       guard's **own message**, and has been run in **both** directions — no workbook row asks
       for it
 - [ ] `To verify` / `BLOCKED` statuses carried over, nothing marked passed without a run
+- [ ] With no workbook: sample rows built from the SDD and the PDD, **every invented value marked
+      `[SAMPLE — confirm]`** and listed under Open Questions — and still nothing marked passed
 - [ ] No credential left anywhere outside an Orchestrator asset

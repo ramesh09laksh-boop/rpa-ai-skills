@@ -14,12 +14,29 @@ belongs, plus the application skill(s) the SDD names (`finnova-library`, `avaloq
 `web`), plus the official `uipath-rpa` skill for CLI mechanics — this estate's rules still win
 on structure, naming and security.
 
-**Step 0 — choose the mode and say out loud which you chose:**
+**Step 0 — fix the capture pin, without asking.** It edits only this project's own
+`project.json`. Ask the one yes/no question before the restore that makes it take effect, since
+that signs in to the package feed. Then run the preflight capture smoke test and **report its
+result in plain words** — "capture is ready" or "capture is not working yet, because …" — never
+as a bare `FAIL` or `SKIP` line.
+
+**Step 1 — choose the mode and say out loud which you chose:**
 
 | | |
 |---|---|
 | **LIVE** | a live application session exists. State the URL and, if there is a login, the account role — it must be the least-privilege role the robot will run as |
-| **OFFLINE** | no session. Scaffold per `pdd-sdd-scaffolding`, and tell the user plainly that capture is still needed |
+| **OFFLINE** | **only** when the user has explicitly said they cannot open the application now and want to continue without capture |
+
+**No live session is a stop, not an OFFLINE downgrade.** If you reach this step with nothing on
+screen, do not pick OFFLINE for the user. Stop and tell them what to do, in words that assume no
+background: start Studio and open this project (`uip rpa studio start` — the capture tool lists
+no subcommands without it), then open the application and log in with the **robot's** account,
+not an admin account. End with *"type `/start next` when ready"*, say what you are doing
+meanwhile, and carry on with the next item that does not need capture.
+
+If they do choose OFFLINE: scaffold per `pdd-sdd-scaffolding`, repeat in the stage summary **and**
+in `Documentation/Progress.md` that capture is still outstanding and for which workflows, and
+**do not record the gate as met.**
 
 In LIVE mode **never defer a whole workflow to `TODO_SELECTOR`.** Use it only for an individual
 target that fails the registration gate, and record why.

@@ -7,6 +7,127 @@ Tag each release (`git tag -a v<x.y> -m ...`) so a project can pin or roll back.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates are ISO.
 
+## [v0.2.6] — 2026-12-15
+
+**Merged to `main` on 2026-12-15 via PR #8, and tagged `v0.2.6`** — the first tagged release since
+`v0.2.0`, so a project can pin to it or roll back to it. CI green on all eight jobs before merge.
+
+**`/start` for someone with no development background.** Three questions came back from
+colleagues on their first run — *"why was there no live capture?"*, *"how does this connect to
+Orchestrator?"*, *"how do we test with no test data?"* — and all three have one cause: **the
+prompts assumed the person knew what to have ready.** The fix is to ask for it once, up front, in
+plain language, and then run from stage 1 through capture and wiring without stopping anywhere a
+person is not genuinely needed.
+
+| Probed | Verdict |
+|---|---|
+| Does the capture-pin fix leave a Dispatcher alone? | **Yes** — `tests/run-capture-pin.ps1`, 16 assertions over 4 cases, all passing. A Dispatcher comes out byte-identical; a Performer with Activities `[26.10.6]` and no CLI package comes out with both at `[26.10.4]` |
+| Can the fix break `project.json`? | **Not silently.** The edited text is parsed as JSON before anything is written; on a parse failure it writes nothing and exits 1. Verified by the suite's golden-file comparison, which is byte-exact |
+| Does `-Role Performer` on a Dispatcher pin it anyway? | **No** — it refuses, names which field said Dispatcher, and exits 1. `-Force` overrides and says that it did. Both paths run by hand |
+| What does `uip login` actually accept? | Read off `uip login --help` on host **1.204.0**, 2026-12-15. `--authority`, `--tenant`, `--organization`, `--profile`, `--no-browser` are real. Its own examples show `uip login --interactive`, which is **not in its options list** — recorded as a discrepancy rather than copied as fact |
+| Should the agent run `uip login` for the user? | **No, and this is the CLI's own instruction**: *"when a person will do the sign-in, they should run the command themselves in their own terminal, not through an agent's shell tool"* |
+| Does `/connect` work end to end on this machine? | **Not end to end.** `uip login status` reports `Expired` and the sign-in is the person's to run, so nothing past it has been walked. Studio, UiPath Assistant and `UiRobot.exe` **are all installed** (`27.0.207-cloud.26361`) — an earlier version of this row said they were not, which came from the broken path detection v0.2.7 fixes. See *Known open* |
+
+### Added
+
+- **A before-we-start checklist**, owned by `uc-delivery`, `references/before-we-start.md`: the
+  four things a new project's owner has to supply — the process document, whether the application
+  can be **open and logged in on this PC** at the capture step (with the robot's account, not an
+  admin one), whether a test-data workbook exists, and whether this PC will be connected to
+  Orchestrator TST at 7b. One question per message, skipping anything the SDD or `Progress.md`
+  already answers, recorded in `Progress.md` so a resumed session does not re-ask. Then a
+  one-screen plan marking which stages need a person — and **no** "shall I begin?", because the
+  checklist was the asking.
+
+- **`project-scaffolding/scripts/set-capture-pin.ps1`** and a `.sh` twin. Capture needs
+  `UiPath.UIAutomation.Activities` **and** `UiPath.UIAutomation.CLI` at `26.10.4` or `uip rpa uia`
+  lists zero subcommands, which reads as a broken CLI. Preflight has only ever *reported* that.
+  Now it is fixable in one command:
+
+  | | |
+  |---|---|
+  | Touches | the two `UiPath.UIAutomation.*` entries in `dependencies`. Nothing else — **not** the Swisscom pins, **not** `mustRestoreAllDependencies`, both asserted by name in the suite |
+  | Refuses | a project that captures nothing. A Dispatcher gaining a dependency it never loads is the **silent** half of getting this wrong |
+  | Does not classify on `UIAutomation.Activities` | all three templates here carry it, the Dispatcher at `[23.10.13]`. Keying on it would classify every project as capturing, which is the failure being avoided. `UiPath.UIAutomation.CLI` is what capture needs, and **no template ships it** |
+  | Needs no permission | the `project.json` edit touches only the project's own files. `-Restore` is opt-in and **is** the asking, because that restore signs in to an Orchestrator-hosted feed |
+  | Leaves preflight alone | preflight changes nothing, by design, and other documents rely on that contract |
+
+  Called from stage 2 (scaffolding a Performer that will capture) and from 4–5 before the first
+  capture, automatically, with the change committed on its own.
+
+- **`/connect`** — one approval question, *"Connect this PC to Orchestrator TST now? (yes/no)"*,
+  then the sign-in, the machine's robot and the folder, a step at a time, each confirmed before
+  the next. TST only. `/start` offers it when 7b is reached and no connection is recorded, and
+  says once why nothing earlier needed it: **everything before 7b runs on this PC alone.** The
+  walkthrough is the `standards` skill, `references/connecting-to-orchestrator.md`; the command
+  is a thin front door, as every other one is.
+
+- **`tests/run-capture-pin.ps1` and `tests/capture-pin/`**, plus a `capture-pin` CI job. Golden
+  `project.json` files taken from the shipped templates rather than hand-written, and spliced by
+  hand rather than generated by the script under test.
+
+- **Six eval cases (C10–C15)** for the checklist, the capture stop, `/connect` and stage 6 with
+  no workbook — each written against the wrong answer that *looks* right.
+
+### Changed
+
+- **Capture is an explicit pause, never a silent downgrade.** Reaching stage 4–5 with no
+  application on screen now **stops**: `uip rpa studio start` with the project open, then the
+  application logged in with the robot's account, then *"type `/start next` when ready"* — and
+  meanwhile it carries on with the next item that does not need capture. OFFLINE is used **only**
+  when the person explicitly chooses it, and then the stage summary and `Progress.md` both repeat
+  that capture is outstanding and **the gate does not pass**. Wording: the `standards` skill,
+  `references/studio-checkpoints.md`, Checkpoint 5.
+
+- **The capture pin is now one documented rule, stated once.** *A project that captures pins both
+  packages at `26.10.4`; a project that captures nothing leaves them as its template shipped
+  them.* It lives in `web/SKILL.md`, *The capture pin*. `templates/README.md` and
+  `project-scaffolding/references/generating-the-skeleton.md` previously each carried half of it
+  and disagreed with each other about `[26.10.6]`; both now point at it and restate nothing.
+
+- **Stage 6 no longer stalls without a workbook.** Sample rows from the SDD and the PDD — the
+  happy path for each transaction type plus each named business exception — with **every**
+  invented value marked `[SAMPLE — confirm]` and listed under Open Questions. The two existing
+  rules are what make that safe and are unchanged: a sample row is never *Observed* data, and no
+  case is marked passed without a run.
+
+- **Levels are said in words wherever a person reads one** —
+  `✅ checked (L1) → ✅ builds (L2) → ✅ packaged (L2b) → ✅ opens clean in Studio (L3) → ✅ ran on
+  this PC (L4-local) → ⏳ waiting: run on a robot (L4)` — and the first run report says plainly
+  that **`UiRobot execute` exits 0 even when a transaction failed**, so the result comes from the
+  execution log and the acceptance table. A bare `L2 PASS` to a non-developer is
+  indistinguishable from "it works".
+
+### Known open
+
+- **`/connect` is unverified end to end**, and the walkthrough says so in the file itself rather
+  than only here. `uip login status` reports `Expired`, and the sign-in is the person's to run —
+  so the steps past it have not been walked.
+
+  > **Corrected 2026-12-15.** This entry previously read *"No Studio, no UiPath Assistant and no
+  > `UiRobot.exe` are installed."* **All three are installed**, and were at the time: Studio and
+  > UiRobot at `27.0.207-cloud.26361`, UiPath Assistant at the same version under
+  > `C:\Program Files\UiPathPlatform\Assistant\`. The claim came from the **broken path detection
+  > v0.2.7 fixes** — three hard-coded paths under `...\UiPath\Studio\` that missed the
+  > `UiPathPlatform` layout entirely. It is the same false "it is not installed" this release's
+  > successor exists to stop, and it reached the CHANGELOG. Left visible rather than quietly
+  > rewritten, because a corrected claim is worth more than a clean-looking one.
+
+  What is genuinely still open is narrower: the **Assistant's screens and wording** have not been
+  observed (the app is installed, but reading its Orchestrator settings needs a person at the
+  GUI), and nothing past the sign-in has been walked. The Assistant steps therefore stay written
+  as *"ask the person to read back what they see"* rather than as button names — a confident wrong
+  instruction costs more than a question.
+- **The new fixtures are not under `tests/fixtures/`, deliberately.** That suite asserts one
+  directory per `validate-project` **rule** and fails on any directory that is not one, so a
+  fixture for a different script would be reported there as an orphan rule. Two suites, two
+  runners, both documented in `tests/README.md`.
+- **`uip login --interactive` appears in the tool's own examples and not in its options list.**
+  Which is right is unverified; the documented form avoids the flag.
+- **Whether the estate's `26.10.4` pin is still the right number** is unchanged from v0.2.5 and
+  still open — the official minimum for Activities is `26.10.2`, and `26.10.6` exists on the feed.
+  The fix script takes `-Version` so a bump is a flag rather than an edit in four places.
+
 ## [Unreleased] — v0.2.5
 
 `/start`. Nobody using this estate should have to paste a prompt or know which stage they are on.

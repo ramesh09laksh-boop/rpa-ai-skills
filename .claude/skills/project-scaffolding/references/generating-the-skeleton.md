@@ -70,7 +70,7 @@ templates (`templates/` in the skills repo — **not in your project**; see the 
 | `GetTransactionData` | queue-based (`GetQueueItem`) | queue-based, *or* the non-queue rewrite — see `non-queue-reframework.md` |
 | `designOptions.modernBehavior` | **absent** | `true` — `validate-project` reports an error otherwise |
 | `studioVersion` | `26.10.0.0` | `23.10.8.0`, the value the templates carry |
-| `UiPath.UIAutomation.Activities` | `[26.10.6]` | `[26.10.4]` if you intend to capture selectors — see the `web` skill |
+| `UiPath.UIAutomation.Activities` | `[26.10.6]` | **only if this project captures:** `[26.10.4]`, together with `UiPath.UIAutomation.CLI` at the same version. One rule, stated once in the `web` skill, *The capture pin*; applied by `scripts/set-capture-pin.ps1`, not by hand. A project that captures nothing keeps what the template shipped |
 
 The missing `in_ENV` is the one that bites first: the whole `Config_<ENV>` mechanism this estate
 runs on is an estate addition, not stock REFramework. A skeleton copied in without it has no way

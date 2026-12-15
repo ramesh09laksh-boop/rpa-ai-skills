@@ -31,7 +31,7 @@ The symptoms are written as they actually present, which is usually **not** as t
 
 | Symptom | Cause | Fix / where |
 |---|---|---|
-| `uip rpa uia` lists **zero subcommands** | `UiPath.UIAutomation.Activities` and `.CLI` are not both at `26.10.4` — or no Studio session has the project open | Fix the pin and restore; run preflight — the `web` skill, `references/capture-troubleshooting.md` |
+| `uip rpa uia` lists **zero subcommands** | `UiPath.UIAutomation.Activities` and `.CLI` are not both at `26.10.4` — or no Studio session has the project open | Fix the pin with the `project-scaffolding` skill, `scripts/set-capture-pin.ps1` (`-Restore` also restores and re-tests), or `uip rpa studio start` and open the project. Rule: the `web` skill, *The capture pin* |
 | The capture flow's registration gate rejects every selector after a page navigation | The window selector's `url` is the **previous** page (cached extension navigation state). The selectors are fine; the window is wrong | Navigate explicitly → wait → fresh snapshot (use the **new** tab ref) → **fresh work folder** → re-run the capture flow — the `web` skill, `references/capture-troubleshooting.md` |
 | Selectors hardened against the wrong screen | A leftover `window.xaml` in a reused work folder | One fresh work folder per screen — `capture-troubleshooting.md` |
 | A click "succeeds" and nothing happens; the run fails at the *next* activity | `Simulate` drives accessibility APIs and never dispatches a DOM click, so a JavaScript `onclick` control no-ops while reporting success | `HardwareEvents` or `DebuggerApi` for that activity (`NChildInteractionMode`) — the `web` skill |
