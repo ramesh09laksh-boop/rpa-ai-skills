@@ -38,7 +38,27 @@ machine, not from reasoning about it.
 | Chrome found via registry App Paths; the UiPath native host registered in **WOW6432Node** (Chrome) and **HKCU** (Edge); **16** allowed extension ids; `ndmegdjihnhfmljjoaiimbipfhodnbgf` installed and enabled | the whole browser **decision table** — eight cases |
 | Chrome 159 carrying `disable_reasons` and **no** `state` on every extension | all six restore-decision branches |
 | stage 4–5's decision on this PC: `ready-open-and-continue`, google.ch opened in a new window, **no pause**, no existing window touched | the two `validate-project` rules, both directions |
-| | **Not verified at all:** that the UI Automation **27.x** tooling works with the `[26.10.4]` capture pin. Preflight now prints the Studio version beside the pin and says the pairing is unproven. The pin is unchanged — it does not move without a run that proves a new one |
+| **Capture works on Studio 27.0.207-cloud.26361 with the `[26.10.4]` pin** — real Studio holding the demo project open, `uip rpa uia` listing all eight subcommands. This was the round's main open risk and it is **closed** | |
+| **`leaf-body-stub` reports exactly the six throwing stubs** on the real demo project, where it previously reported 0 | |
+| **`invoke-argument-unbound` stays silent on the real project and fires when the defect is reintroduced** — calibrated both ways on `SetTransactionStatus.xaml` | |
+| **Studio, UiPath Assistant and `UiRobot.exe` are all installed** on the maintainer's machine, which corrects a v0.2.6 claim made from the broken detection | |
+
+### The capture pin on Studio 27 — the round's main open risk, now closed
+
+**Capture works.** Verified 2026-12-15: real Studio `27.0.207-cloud.26361` holding
+`DEMO-UC00.GoogleSearchHelloWorld` open, both UI Automation packages at `[26.10.4]`, and
+`uip rpa uia --project-dir <dir> --help` listing all eight subcommands (`interact`,
+`object-repository`, `reset`, `selector-intelligence`, `snapshot`, `target-anchorable`,
+`target-app`, `help`). `preflight` reports `OK capture smoke test`.
+
+Preflight's note moved with the evidence: it said *"this pairing is UNPROVEN; if capture fails
+below, suspect it first"* and now names the version the pin **is** verified on. **28.x and later is
+unproven again, and says so** — leaving "unproven" in place after it has been proven would be the
+same class of false claim this release exists to stop.
+
+**The pin itself is unchanged**, and still does not move without a run that proves a new one. Note
+that the three versions are independent and all differing is normal rather than something to tidy:
+Studio `27.0.207`, `studioVersion 26.10.0.0` in `project.json`, UIA at `26.10.4`.
 
 ### Added
 
@@ -147,11 +167,30 @@ machine, not from reasoning about it.
   quoting a command or a version pin matched something other than themselves. All suites use
   `.Contains`.
 
+- **Dot-sourcing discovery into `preflight` blanked `-ProjectPath`, `-StudioPath` and
+  `-RobotPath`.** `find-uipath-tools.ps1` has its own `param()` block naming those three;
+  dot-sourcing runs it **in the caller's scope**, re-declaring and emptying them. Preflight
+  reported `SKIP project.json checks — no -ProjectPath given` on an invocation that passed
+  `-ProjectPath`: **every project check silently disabled**, and the two new path parameters
+  silently ignored, on the script whose whole job is to not report things falsely. Found by
+  running preflight against the real demo project; `$PSBoundParameters` survives the dot-source
+  and is now the source of truth.
+
+  **Every unit case passed throughout**, because the defect was in the seam rather than on either
+  side of it — so `tests/run-tool-discovery.ps1` gained a **wiring check** that runs the real
+  preflight against a minimal project and asserts the project block ran. Verified non-vacuous by
+  removing the fix (2 assertions fail) and restoring it.
+
 ### Known open
 
-- **UI Automation 27.x against the `[26.10.4]` capture pin is unproven.** Preflight prints the
-  Studio version beside the pin and names the pairing as the first suspect if the capture smoke
-  test fails. Do not change the pin without a run that proves the new one.
+- ~~**UI Automation 27.x against the `[26.10.4]` capture pin is unproven.**~~ **Closed** —
+  verified on Studio `27.0.207-cloud.26361`; see *The capture pin on Studio 27* above. **28.x and
+  later is unproven**, preflight says so, and the pin still does not move without a run.
+- **Stage 4–5 has not been run on the demo project beyond the readiness checks.** The capture
+  *toolchain* is proven live and the browser decision is `ready-open-and-continue`, but **no screen
+  has been captured**: `.objects/` is empty and all six leaf bodies are signature-only stubs.
+  Capturing goes through the official `uia-configure-target` flow rather than hand-called CLIs,
+  which is a person-driven authoring loop, not a check.
 - **`templates/REFramework-Performer-Web`** is an open item, not a gap. `AGENTS.md` requires a
   template's `project.json` to come from a real reference project Studio rewrote, and no web
   reference project exists; the rule in `references/web-only-performer.md` is the answer today.

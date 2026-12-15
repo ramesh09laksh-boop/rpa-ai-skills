@@ -410,7 +410,8 @@ robot runs. Route capture through the package's own `uia-configure-target` flow,
 official `uipath-rpa` skill; the discipline rules and the role precheck are in the `web` skill.
 
 Requires `UiPath.UIAutomation.Activities` and `UiPath.UIAutomation.CLI` **at the same
-version** (26.10.4 verified in this estate; the official minimum for Activities is 26.10.2) — a
+version** (26.10.4 verified in this estate on Studio 23.10 **and on 27.0.207-cloud.26361**; the
+official minimum for Activities is 26.10.2) — a
 too-old package makes `uip rpa uia` list zero subcommands.
 
 **One rule, one place.** *A project that captures pins both at `26.10.4`; a project that captures

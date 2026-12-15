@@ -201,6 +201,20 @@ in the skills repo, not in your project). Whether that divergence is the intende
 an open question for the team, not a per-project decision. See
 `references/capture-troubleshooting.md`.
 
+**Which Studio versions the pin is verified against:**
+
+| Studio | `studioVersion` in `project.json` | Capture |
+|---|---|---|
+| **23.10** | `23.10.8.0` | works at `26.10.4` — the original verification |
+| **27.0.207-cloud.26361** | `26.10.0.0` | **works at `26.10.4`** — verified 2026-12-15, real Studio holding the project open, `uip rpa uia` listing all eight subcommands |
+| **28.x and later** | — | **unverified.** If capture stops listing subcommands there, this pairing is the first suspect |
+
+The 27.0 row matters because it closes what was an open risk: the pin was verified with 26.x
+tooling, this estate now installs 27.0, and nothing had proven the combination. It is proven.
+**The pin still does not move without a run that proves a new one** — and note that the Studio
+version and the pin are independent: 27.0.207 runs a project whose `studioVersion` is `26.10.0.0`
+with UIA at `26.10.4`, and all three being different is normal rather than a problem to tidy.
+
 **How this relates to the official minimum.** The official `uipath-rpa` skill states one
 requirement — `UiPath.UIAutomation.Activities` at **26.10.2 or newer** — and adds *"Do not
 hardcode the version from memory; this section is the only source of truth."* It does not mention

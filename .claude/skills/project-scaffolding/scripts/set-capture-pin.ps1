@@ -633,6 +633,6 @@ Say fail ('capture smoke test: `uip rpa uia` still lists no subcommands, althoug
 Say info ('Say this back, in these words: "The packages are pinned and downloaded, but capture ' +
           'still is not working, because UiPath Studio does not have this project open." Then: ' +
           '`uip rpa studio start`, open the project, and re-run. If Studio IS open with this ' +
-          'project, run preflight - and note that this PC may be on Studio 27.x while the ' +
-          "$Version pin was verified on 26.x tooling, which is then the first suspect.")
+          "project, run preflight. Note that the $Version pin is verified on Studio 27.0.207 " +
+          '(2026-12-15) as well as on 26.x, so the Studio version is not the first suspect below 28.x.')
 exit 1

@@ -280,6 +280,51 @@ finally {
     else { Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# ---------------------------------------------------------------------------
+# Wiring check: dot-sourcing discovery into preflight must not break preflight.
+#
+# Every case above tests find-uipath-tools in ISOLATION, and all of them passed while preflight
+# was quietly broken by it. `find-uipath-tools.ps1` has its own param() block declaring
+# -ProjectPath, -StudioPath and -RobotPath; dot-sourcing runs that block IN THE CALLER'S SCOPE,
+# re-declaring those variables and BLANKING them. Preflight therefore reported
+# "SKIP project.json checks - no -ProjectPath given" on an invocation that passed -ProjectPath:
+# every project check silently disabled, on a script whose whole job is to not report things
+# falsely.
+#
+# A unit suite could not see it, because the defect was in the seam rather than in either side.
+# So this runs the real preflight against a minimal project and asserts the project checks RAN.
+# It needs no `uip`, no feed and no tenant: -SkipCapture skips the only uia call, and the
+# capture-pin check reads project.json alone. On a runner with no `uip` the surrounding checks
+# degrade to WARN/SKIP, which is fine - this asserts one line.
+$wiringProject = Join-Path $tempRoot '_preflight-wiring'
+try {
+    New-Item -ItemType Directory -Path $wiringProject -Force | Out-Null
+    @{
+        name         = 'WiringProbe'
+        dependencies = [ordered]@{
+            'UiPath.UIAutomation.Activities' = '[26.10.4]'
+            'UiPath.UIAutomation.CLI'        = '[26.10.4]'
+        }
+    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $wiringProject 'project.json')
+
+    $preflight = Join-Path $repo '.claude/skills/project-scaffolding/scripts/preflight.ps1'
+    $pfOut = & pwsh -NoProfile -File $preflight -ProjectPath $wiringProject -SkipCapture -SkipFeedCheck 2>&1 | Out-String
+
+    $sawSkip = $pfOut.Contains('no -ProjectPath given')
+    Add-Result 'preflight wiring' '-ProjectPath survives the dot-source' (-not $sawSkip) `
+        $(if ($sawSkip) { 'preflight said "no -ProjectPath given" - the dot-source blanked it again' } else { 'project checks ran' })
+
+    $sawPin = $pfOut.Contains('capture pin')
+    Add-Result 'preflight wiring' 'the capture-pin check reports' $sawPin `
+        $(if ($sawPin) { 'reported' } else { 'MISSING - the project block did not run' })
+}
+catch {
+    Add-Result 'preflight wiring' 'ran' $false $_.Exception.Message
+}
+finally {
+    if (-not $KeepTemp) { Remove-Item -LiteralPath $wiringProject -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 Write-Host ''
 foreach ($r in $results) {
     $tag = if ($r.Pass) { 'PASS' } else { 'FAIL' }

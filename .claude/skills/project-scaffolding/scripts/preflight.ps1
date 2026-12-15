@@ -75,7 +75,25 @@ $script:QueueName = $null    # configured OrchestratorQueueName, if we can read 
 # Tool discovery lives in its own file so preflight, report-execution-log and anything else that
 # needs a path all ask the same question the same way. Dot-sourced: the functions are used here,
 # and the file's own report is not.
-. (Join-Path (Split-Path -Parent $PSCommandPath) 'find-uipath-tools.ps1')
+#
+# AND THEN THE PARAMETERS ARE PUT BACK, which is not optional.
+#
+# `find-uipath-tools.ps1` has its own `param()` block declaring -ProjectPath, -StudioPath and
+# -RobotPath. Dot-sourcing runs that block IN THIS SCOPE, which re-declares those three variables
+# and BLANKS them. The first run of this against a real project reported
+# "SKIP project.json checks - no -ProjectPath given" on an invocation that passed -ProjectPath:
+# every project check silently disabled, and -StudioPath / -RobotPath silently ignored, on a
+# script whose whole job is to not report things falsely.
+#
+# $PSBoundParameters survives the dot-source (verified), so it is the source of truth for what
+# the caller actually passed.
+$script:FindToolsPath = Join-Path (Split-Path -Parent $PSCommandPath) 'find-uipath-tools.ps1'
+. $script:FindToolsPath
+foreach ($p in 'ProjectPath', 'SkipCapture', 'FolderPath', 'SkipFeedCheck', 'StudioPath', 'RobotPath') {
+    if ($PSBoundParameters.ContainsKey($p)) {
+        Set-Variable -Name $p -Value $PSBoundParameters[$p] -Scope Local
+    }
+}
 
 function Report {
     param(
@@ -524,17 +542,22 @@ else {
     # activities at runtime) without the CLI, so keying the skip on Activities alone reported a
     # blocking failure on the Dispatcher template, which never captures anything.
     # The pin and the TOOLING it was verified against are reported together, because the pin
-    # alone is not the whole claim. `26.10.4` was verified with 26.x Studio/Robot; this estate is
-    # now shipping 27.0. That combination has not been proven, and if the capture smoke test
-    # below fails on 27.x it is the first suspect -- not the package versions, which is where the
-    # old message sent people. Do NOT change the pin without a run that proves the new one; the
-    # rule and its single home are the `web` skill, "The capture pin".
+    # alone is not the whole claim.
+    #
+    # 27.x IS NOW PROVEN, and the version it was proven on is named rather than implied.
+    # Verified 2026-12-15: Studio 27.0.207-cloud.26361 with the pin at 26.10.4, real Studio
+    # holding the project open, `uip rpa uia` listing all eight subcommands. Before that run this
+    # line said the pairing was unproven and to suspect it first; saying so after it has been
+    # proven would be the same class of false claim this script exists to stop. A LATER major --
+    # 28 and up -- is unproven again, and says so.
+    $pinVerifiedOn = '27.0.207-cloud.26361'
     $studioNote = if ($script:StudioVersion) {
         $major = [regex]::Match([string] $script:StudioVersion, '^(\d+)')
-        if ($major.Success -and [int] $major.Groups[1].Value -ge 27) {
-            " (Studio $($script:StudioVersion) - the pin was verified on 26.x tooling, so this pairing is UNPROVEN; if capture fails below, suspect it first)"
+        $majorNum = if ($major.Success) { [int] $major.Groups[1].Value } else { 0 }
+        if ($majorNum -ge 28) {
+            " (Studio $($script:StudioVersion) - the pin is verified only up to $pinVerifiedOn, so this pairing is UNPROVEN; if capture fails below, suspect it first)"
         }
-        else { " (Studio $($script:StudioVersion))" }
+        else { " (Studio $($script:StudioVersion); the pin is verified on $pinVerifiedOn)" }
     }
     else { ' (Studio version unknown - not found above)' }
 
