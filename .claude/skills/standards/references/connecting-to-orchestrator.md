@@ -45,7 +45,11 @@ themselves in their own terminal, not through an agent's shell tool"* — a brow
 through someone else's shell hides the prompt, the URL and any error from the person being
 asked to approve it.
 
-In Claude Code, `! <command>` runs it in their session, so the output lands in the conversation.
+**Say "open a terminal and run this".** Some agents can run a command in the person's own session
+and put the output back in the conversation, which is better when it is available — but which
+agents those are, and what the feature is called, differs per agent and changes. Name it in the
+terms of whatever the person is actually using, or not at all; this file does not know which
+agent is reading it, and a skill that assumes one is wrong for the rest.
 
 ```bash
 uip login --authority <your Automation Suite host> --tenant <tenant> --profile tst

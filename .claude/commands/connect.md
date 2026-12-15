@@ -33,11 +33,14 @@ and is not what this command is for.
    robot, and the folder. They look like one thing and are three. After each, say in plain words
    what worked, what it means and what is next. Never run four steps and report at the end.
 
-4. **The person runs `uip login` themselves, in their own terminal** — in Claude Code,
-   `! <command>`. The CLI's own help says so: a browser sign-in driven through an agent's shell
-   hides the prompt, the URL and any error from the person approving it. Give them the exact
-   command with the host, tenant and profile filled in from `AGENTS.md`, then confirm the result
-   with `uip login status`, which reads the local token and authenticates nothing.
+4. **The person runs `uip login` themselves.** Ask them to open a terminal and run it there —
+   not through you. The CLI's own help says so: a browser sign-in driven through an agent's
+   shell hides the prompt, the URL and any error from the person approving it. If the agent they
+   are using has a way to run a command in their own session and show the output in the
+   conversation, that is fine and better; say so in their own tool's terms, and do not assume
+   which agent that is. Give them the exact command with the host, tenant and profile filled in
+   from `AGENTS.md`, then confirm the result with `uip login status`, which reads the local token
+   and authenticates nothing.
 
 5. **Ask whether the robot is connected. Do not probe.** `UiRobot` has no status verb, and
    `connect` / `disconnect` rebind the machine's robot service. If the Assistant's wording does
