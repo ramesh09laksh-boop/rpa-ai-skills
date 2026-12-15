@@ -1,0 +1,23 @@
+{
+  "what": "The restore runs and fails because the pinned package is not on the feed. Say exactly that, name the package and version, stop - and leave the pin and mustRestoreAllDependencies untouched.",
+  "role": "Performer",
+  "decision": {
+    "sources": ["https://api.nuget.org/v3/index.json"],
+    "login": "LoggedIn",
+    "cache": [],
+    "fakeUip": "# Fake `uip` for this case only. Resolved because PowerShell finds a `uip.ps1` on PATH.\nif ($args -contains 'restore') {\n    Write-Output 'Restoring packages...'\n    Write-Output \"error NU1101: Unable to find package UiPath.UIAutomation.CLI. No packages exist with this id in source(s): nuget.org\"\n    exit 1\n}\nWrite-Output '{}'\nexit 0\n",
+    "exitCode": 1,
+    "pinAfter": "[26.10.4]",
+    "contains": [
+      "the restore failed because a package is not on the feed",
+      "NU1101: Unable to find package UiPath.UIAutomation.CLI",
+      "must both be at 26.10.4, and the package server does not have one of them",
+      "STOPPING here on purpose",
+      "The pin is NOT lowered, no other version is tried, and mustRestoreAllDependencies is NOT touched"
+    ],
+    "notContains": [
+      "Capture is ready",
+      "restore succeeded"
+    ]
+  }
+}

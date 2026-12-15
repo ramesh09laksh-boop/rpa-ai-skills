@@ -188,7 +188,7 @@ their name.
 | `uip or jobs start` | runs something on a robot |
 | creating or updating a process, asset, queue, trigger or folder | changes the tenant |
 | `UiRobot connect` / `UiRobot disconnect` | rebinds **the machine's** robot service to an Orchestrator |
-| `uip rpa restore` on a project whose feed is Orchestrator-hosted | an authenticated read. Changes nothing, but it signs in |
+| `uip rpa restore` on a project whose feed is Orchestrator-hosted | an authenticated read. Changes nothing, but it signs in. **The one defined exception** — see below |
 | `uip skills install`, `npx skills add` | installs software. Ask once, then do it |
 | anything else that reaches the tenant | if you are unsure, it is on this list |
 
@@ -196,7 +196,7 @@ their name.
 say what you need it for, and **wait**. Do not run it and report afterwards — "I ran it and it
 was fine" is not consent, and on a bank tenant it is not recoverable either.
 
-**Two reconciliations, so the rule is not quietly broken by this repo's own tooling:**
+**Three reconciliations, so the rule is not quietly broken by this repo's own tooling:**
 
 - **`preflight -FolderPath` runs `uip or folders/processes/assets/queues list`.** Those are
   `uip or` commands. Passing `-FolderPath` **is** the asking — the switch is opt-in and exists
@@ -204,6 +204,18 @@ was fine" is not consent, and on a bank tenant it is not recoverable either.
 - **`preflight`'s library-feed check runs `uip rpa restore`.** On Automation Suite the package
   feed is Orchestrator-hosted, so that is an authenticated read. It is gated on `-ProjectPath`,
   changes nothing, and `-SkipFeedCheck` turns it off.
+- **`set-capture-pin -AutoRestore` may run `uip rpa restore` without asking, in three cases.**
+  This is the **one defined exception** on the list, and it is narrow. Two of the three never
+  authenticate at all — every dependency already in the local NuGet cache (the restore resolves
+  from disk and contacts no feed), or no Orchestrator feed among the configured sources — so
+  there was nothing to ask about. The third is a **standing consent for package restores in this
+  project**, asked once in plain words and recorded in `Documentation/Progress.md`; it covers
+  nothing else on the list, and the scope is restated each time it is used. Not signed in → it
+  **stops** rather than attempting a restore that would fail as "the package is not on the feed".
+  Written out, with the exact question: `.claude/skills/security/references/orchestrator-assets.md`
+  → *The one standing consent*. It exists because a pin written without a restore is **not in
+  effect** — capture stays broken while looking fixed, and the old question was one a
+  non-developer could not answer.
 
 ## Working agreement for long runs
 

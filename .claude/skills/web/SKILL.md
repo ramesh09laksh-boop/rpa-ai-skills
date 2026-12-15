@@ -133,9 +133,20 @@ missing, refuses on a project that captures nothing, and touches nothing else in
 project is scaffolded and again before the first capture; it is idempotent. `preflight` only
 *reports* the pin: it changes nothing, by design, and other documents rely on that.
 
-The pin does not take effect until the packages are restored, and on Automation Suite the feed
-is Orchestrator-hosted, so that restore **signs in**. It is the one ask-first step in this fix —
-the `project.json` edit itself is not, since it touches only the project's own files.
+**The pin does not take effect until the packages are restored.** That is not a footnote: a
+project whose `project.json` says `[26.10.4]` and whose packages are not installed behaves exactly
+like one that was never pinned — `uip rpa uia` lists zero subcommands — while looking fixed in the
+diff. The edit is not the fix; the restore is.
+
+On Automation Suite the feed is Orchestrator-hosted, so that restore **signs in**, which puts it
+on the ask-first list. `-AutoRestore` narrows the question to the case that actually
+authenticates: it runs without asking when every dependency is already in the local NuGet cache
+(no feed is contacted) or when no Orchestrator feed is configured; it stops, without attempting
+the restore, when the local token is expired; and otherwise it asks **once per project**, as a
+standing consent recorded in `Progress.md` and scoped to **package restores for this project
+only**. After any restore the capture smoke test is re-run, so the report is *"Capture is ready"*
+rather than *"the restore succeeded"* — which is a different claim, and the two have come apart.
+The defined exception: the `security` skill, `references/orchestrator-assets.md`.
 
 Verified in the estate: a project on the standard Studio 23.10 shipped
 `UiPath.UIAutomation.Activities 23.10.13` and capture worked only once both packages were raised

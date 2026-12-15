@@ -4,15 +4,32 @@
 # same reason preflight and validate-project do: one implementation, not two drifting ones.
 #
 # Usage:
-#   ./set-capture-pin.sh <project-dir> [--role performer|dispatcher] [--restore]
+#   ./set-capture-pin.sh <project-dir> [--role performer|dispatcher]
+#                                      [--auto-restore | --restore]
 #                                      [--force] [--dry-run] [--version <x.y.z>]
 #
-# --restore also runs `uip rpa restore` and re-runs the capture smoke test. It is opt-in: on
-# Automation Suite the package feed is Orchestrator-hosted, so that restore is an AUTHENTICATED
-# read -- it changes nothing, but it signs in. PASSING THE FLAG IS THE ASKING. See AGENTS.md,
-# "Ask before anything that authenticates to, or changes, Orchestrator".
+# THE PIN DOES NOT TAKE EFFECT UNTIL THE PACKAGES ARE RESTORED. A project.json saying [26.10.4]
+# with the packages not installed behaves exactly like one that was never pinned -- `uip rpa uia`
+# lists zero subcommands -- while looking fixed in the diff.
 #
-# Without it, project.json is still edited -- that touches only the project's own files -- and
+# --auto-restore works out whether the restore needs ASKING ABOUT AT ALL, and runs it when it
+# does not. On Automation Suite the package feed is Orchestrator-hosted, so a restore is an
+# AUTHENTICATED read -- it changes nothing, but it signs in -- which puts it on the ask-first list
+# (AGENTS.md). But the question only arises in one of four cases:
+#
+#   every dependency already cached  RUN. Resolves from disk; contacts no feed
+#   no Orchestrator feed configured  RUN. Authenticates to nothing
+#   not signed in                    STOP. Do not attempt it -- it fails as "package not on the
+#                                    feed", which is the wrong diagnosis
+#   Orchestrator feed                ASK, ONCE, as a standing consent for this project, recorded
+#                                    in Documentation/Progress.md. Recorded yes: run
+#
+# That consent covers PACKAGE RESTORES FOR THIS PROJECT ONLY -- never `uip login`, publishing,
+# jobs or any Orchestrator change. See the security skill, references/orchestrator-assets.md.
+#
+# --restore means "I am telling you to, now" and skips the decision. PASSING IT IS THE ASKING.
+#
+# With neither, project.json is still edited -- that touches only the project's own files -- and
 # the restore is reported as outstanding.
 #
 # Exit code 0 when the project is correctly pinned or deliberately skipped, 1 otherwise.
@@ -58,7 +75,13 @@ while [ $# -gt 0 ]; do
             ARGS+=("-Version" "$2")
             shift 2
             ;;
-        --restore) ARGS+=("-Restore"); shift ;;
+        --restore)      ARGS+=("-Restore");     shift ;;
+        --auto-restore) ARGS+=("-AutoRestore"); shift ;;
+        --progress-path)
+            [ $# -ge 2 ] || { echo "error: --progress-path needs a value" >&2; exit 2; }
+            ARGS+=("-ProgressPath" "$2")
+            shift 2
+            ;;
         --force)   ARGS+=("-Force");   shift ;;
         --dry-run) ARGS+=("-DryRun");  shift ;;
         -h|--help)

@@ -205,12 +205,21 @@ before the first capture in 4–5.** Both UI Automation packages have to be at t
 version or `uip rpa uia` lists zero subcommands, which reads as a broken CLI and costs an
 afternoon. The `project-scaffolding` skill, `scripts/set-capture-pin.ps1` / `.sh` does it: run it
 **without asking** — it edits only the project's own `project.json` — then commit that change on
-its own, saying why. **One part is ask-first:** the `uip rpa restore` that makes the pin take
-effect signs in to an Orchestrator-hosted feed, so ask the single plain yes/no question before
-passing `-Restore`, and edit `project.json` either way. It refuses on a project that captures
-nothing, such as a Dispatcher, and that must stay true. The rule itself — which projects, which
-version, why both packages — is the `web` skill, *The capture pin*; `preflight` still only
-reports it and still changes nothing.
+its own, saying why. It refuses on a project that captures nothing, such as a Dispatcher, and that
+must stay true. The rule itself — which projects, which version, why both packages — is the `web`
+skill, *The capture pin*; `preflight` still only reports it and still changes nothing.
+
+**Run it with `-AutoRestore`, because a pin without a restore is not in effect** — the packages
+are only *installed* by `uip rpa restore`, so the edit alone leaves `uip rpa uia` listing zero
+subcommands: applied-looking and doing nothing. `-AutoRestore` narrows the ask-first question to
+the case that actually authenticates. It runs **without asking** when every dependency is already
+in the local NuGet cache or when no Orchestrator feed is configured; it **stops** when the token is
+expired, since a restore you are not signed in for fails as *"the package is not on the feed"* and
+sends people to change a pin; otherwise it asks **once per project**, as a standing consent
+recorded in `Progress.md` and scoped to **package restores for this project only** — never
+`uip login`, publishing, jobs or any Orchestrator change, and say so each time it is used. After
+any restore it re-runs the smoke test and reports *"Capture is ready"* or why not. The defined
+exception and the exact question: the `security` skill, `references/orchestrator-assets.md`.
 
 **Stages 4 and 5 are one loop, not two stages.** Per workflow: place and name → capture → link →
 **re-run `validate-project`** → author → run once → pack → ledger row → commit → next workflow.
@@ -383,12 +392,11 @@ tenant's audit log under their name.
 
 **Always fine, never ask:** reading files; `--help` at any depth; `uip --version`,
 `uip tools list`, `uip login status` (reads the **local** token, authenticates nothing);
-`validate-project`, `lint-skills`, the rule fixtures, `preflight` without `-FolderPath`;
+`validate-project`, `lint-skills`, the three test suites, `preflight` without `-FolderPath`;
 `uip rpa validate` / `build` / `pack` / `analyze`; `UiRobot version`, `UiRobot pack`;
-`uip rpa run` / `debug` **of a `Tests/` workflow** — it runs project sources locally and
-authenticates nothing (the stage 3 guard observation is one of these). Running a workflow that
-drives a real application is a different question: that is the live-session checkpoint, not this
-list.
+`uip rpa run` / `debug` **of a `Tests/` workflow** — project sources, locally, authenticating
+nothing (the stage 3 guard observation is one of these). Running a workflow that drives a **real
+application** is the live-session checkpoint, not this list.
 
 **Ask first, naming the exact command and why:** `uip login` · **any** `uip or …`, including a
 pure read like `or folders list` · `uip rpa publish` / `uip or packages upload` ·
@@ -397,13 +405,16 @@ pure read like `or folders list` · `uip rpa publish` / `uip or packages upload`
 `uip rpa restore` where the feed is Orchestrator-hosted · `uip skills install` /
 `npx skills add` · anything else that reaches the tenant.
 
+**One defined exception, and it is narrow:** a **standing consent for package restores in this
+project**, asked once in plain words and recorded in `Progress.md`. It covers nothing else on that
+list, and a restore contacting no feed at all never needed asking. The `security` skill,
+`references/orchestrator-assets.md`.
+
 Name the command verbatim, say whether it only reads or also changes something, say what you
 need it for, and **wait**. Do not run it and report afterwards: "I ran it and it was fine" is
-not consent, and on a bank tenant it is not recoverable either.
-
-`preflight -FolderPath` runs `uip or …` reads — **passing the switch is the asking.** Its
-library-feed check runs `uip rpa restore`, an authenticated read against an Orchestrator-hosted
-feed; `-SkipFeedCheck` turns it off. Full list: `AGENTS.md` in this repo.
+not consent, and on a bank tenant it is not recoverable either. `preflight -FolderPath` runs
+`uip or …` reads — **passing the switch is the asking**; its library-feed check runs
+`uip rpa restore` and `-SkipFeedCheck` turns it off. Full list: `AGENTS.md` in this repo.
 
 ### The official `uipath-rpa` skill
 

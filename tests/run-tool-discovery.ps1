@@ -258,13 +258,17 @@ try {
 
             # The message assertions matter most on the NOT-found path: that is where the false
             # "not installed" was produced, and where the exact replacement wording is the fix.
+            # .Contains, NOT -like. In a PowerShell wildcard pattern the BACKTICK is the escape
+            # character and `[`/`]` are a character class, so a needle quoting a command or a
+            # version pin silently matches something other than itself. These needles are literal
+            # strings lifted from the script's own messages.
             $text = (@($got.Message) + @($got.Notes)) -join ' '
             foreach ($needle in @(Get-CaseProp $want 'messageContains' @())) {
-                $ok = $text -like "*$needle*"
+                $ok = $text.Contains([string] $needle)
                 Add-Result $name "$product says '$needle'" $ok $(if ($ok) { 'yes' } else { "MISSING from: $text" })
             }
             foreach ($needle in @(Get-CaseProp $want 'messageNotContains' @())) {
-                $ok = -not ($text -like "*$needle*")
+                $ok = -not $text.Contains([string] $needle)
                 Add-Result $name "$product never says '$needle'" $ok `
                     $(if ($ok) { 'correct' } else { "PRESENT in: $text" })
             }

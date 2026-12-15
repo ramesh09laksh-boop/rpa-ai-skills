@@ -5,7 +5,8 @@ authenticate to nothing — so all three run in CI and all three are always safe
 
 ```powershell
 pwsh -NoProfile -File tests/run-fixtures.ps1        # every validate-project rule still fires
-pwsh -NoProfile -File tests/run-capture-pin.ps1     # set-capture-pin pins the right projects
+pwsh -NoProfile -File tests/run-capture-pin.ps1     # the right projects get pinned, and the
+                                                    # restore asks only when it must
 pwsh -NoProfile -File tests/run-tool-discovery.ps1  # find-uipath-tools finds it, wherever it is
 ```
 
@@ -90,6 +91,52 @@ Each case also asserts **by name** that no other dependency pin moved and that
 `mustRestoreAllDependencies` is unchanged. The byte comparison covers both, but a failure reading
 *"mustRestoreAllDependencies CHANGED"* is worth more than one reading *"the files differ"* —
 those are the two things `AGENTS.md` says a capture fix must never touch.
+
+### `decision-*` — does the restore need asking about, and is the right thing said?
+
+A pin written without a restore is **not in effect**: `uip rpa uia` still lists zero subcommands
+and capture still does not work, while the diff looks fixed. So `-AutoRestore` narrows the
+ask-first question to the one case that actually authenticates, and these six cases pin every
+branch of that decision.
+
+```
+tests/capture-pin/
+  decision-cache-hit/              every dependency cached -> run, no question, even unsigned-in
+  decision-public-feed/            no Orchestrator feed    -> run, no question
+  decision-consent-recorded/       Orchestrator feed + a recorded yes -> run, restate the scope
+  decision-consent-missing/        Orchestrator feed, no yes -> do NOT run; print the question
+  decision-not-signed-in/          token expired -> STOP, do not attempt it, point at /connect
+  decision-package-not-on-feed/    restore fails NU1101 -> name it, stop, pin unchanged
+  decision-restore-proves-capture/ restore + smoke test pass -> "Capture is ready"
+```
+
+**The assertion is the wording, not just the branch.** For a non-developer the question *is* the
+deliverable: *"may I perform an authenticated read against the Orchestrator-hosted feed?"* is
+unanswerable, and *"may I download UiPath packages, which signs in with your UiPath account?"* is
+not. A case that only checked which branch ran would stay green while the sentence rotted, so each
+case lists `contains` / `notContains` of literal strings from the script's own output.
+
+Four readings feed the decision — the NuGet cache, the configured sources, the login state and the
+project's recorded consent — and each is a parameter on the script precisely so this is fixturable
+with **no NuGet, no feed and no tenant**. Three things worth knowing about how:
+
+- **`.Contains`, not `-like`.** In a PowerShell wildcard pattern the backtick is the escape
+  character and `[`/`]` are a character class, so a needle quoting a command (``​`uip rpa uia`​``) or
+  a version pin (`[26.10.4]`) silently matches something other than itself. This cost one green
+  assertion that was not testing anything.
+- **`-PackageSource` is a semicolon-separated string, not an array.** `pwsh -File` binds only the
+  *first* value of an array parameter and hands the rest to the next free positional slot — which
+  here was `-Version`, producing a pin of `[C:\ProgramData\UiPath\Packages]` and an unparseable
+  `project.json`. The fixture caught that.
+- **Two cases need the restore to actually run**, so they put a **fake `uip`** in the case's own
+  temp directory and on `PATH`. PowerShell resolves a bare `uip` to a `uip.ps1` in a `PATH`
+  directory on every platform, so this works on the Linux CI runner with no shell script and no
+  `chmod`, and nothing outside the temp directory is touched. **No real restore runs anywhere in
+  this suite** — CI authenticates to nothing.
+
+`decision-package-not-on-feed` additionally asserts `pinAfter` and `mustRestoreAllDependencies`,
+because the tempting fix for *"the feed does not have 26.10.4"* is to pin what the feed does have.
+A different UI Automation version is a different capture tool.
 
 **It must not move under `tests/fixtures/`.** That suite asserts one directory per
 `validate-project` **rule** and fails on any directory that is not one, so a fixture for a

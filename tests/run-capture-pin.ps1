@@ -47,10 +47,10 @@ $ErrorActionPreference = 'Stop'
 
 $here = Split-Path -Parent $PSCommandPath
 $repo = Split-Path -Parent $here
-$script = Join-Path $repo '.claude/skills/project-scaffolding/scripts/set-capture-pin.ps1'
+$script:TargetScript = Join-Path $repo '.claude/skills/project-scaffolding/scripts/set-capture-pin.ps1'
 $caseRoot = Join-Path $here 'capture-pin'
 
-if (-not (Test-Path -LiteralPath $script)) { throw "set-capture-pin.ps1 not found at $script" }
+if (-not (Test-Path -LiteralPath $script:TargetScript)) { throw "set-capture-pin.ps1 not found at $($script:TargetScript)" }
 if (-not (Test-Path -LiteralPath $caseRoot)) { throw "no cases at $caseRoot" }
 
 # The two keys the fix is allowed to touch. Everything else in project.json is asserted
@@ -79,6 +79,122 @@ function Add-Result([string] $CaseName, [string] $Assertion, [bool] $Pass, [stri
     $results.Add([pscustomobject]@{ Case = $CaseName; Assertion = $Assertion; Pass = $Pass; Detail = $Detail })
 }
 
+# ---------------------------------------------------------------------------
+# A `decision` case: does the restore need ASKING about, and is the right thing said?
+#
+# -AutoRestore narrows the ask-first question to the one case that actually authenticates. Four
+# readings feed that decision - the NuGet cache, the configured sources, the login state and the
+# project's recorded consent - and each is overridable by a parameter precisely so this can be
+# fixtured with no NuGet, no feed and no tenant.
+#
+# WHAT IS ASSERTED IS THE WORDING, not just the branch. For a non-developer the question itself
+# is the deliverable: "may I authenticate to the package server?" is unanswerable, and
+# "may I download UiPath packages, which signs in with your account?" is not. A case that only
+# checked which branch ran would stay green while the sentence rotted.
+#
+# Two cases need the restore to actually RUN, so they put a fake `uip` on PATH. PowerShell
+# resolves a bare `uip` to a `uip.ps1` in a PATH directory on every platform, which is what makes
+# this work on the Linux CI runner without a shell script and a chmod.
+function Invoke-DecisionCase {
+    param(
+        [string] $Name,
+        [string] $Work,
+        $Decision,
+        [string] $Role,
+        [string] $Before
+    )
+
+    $argsList = @('-ProjectPath', $Work, '-AutoRestore')
+    if ($Role) { $argsList += @('-Role', $Role) }
+
+    # The NuGet cache: the folder exists only if the case lists packages for it, so "cache miss"
+    # and "no cache at all" are both expressible.
+    $cacheDir = Join-Path $Work '_cache'
+    foreach ($p in @($Decision.cache)) {
+        New-Item -ItemType Directory -Path (Join-Path $cacheDir ($p -replace '/', [IO.Path]::DirectorySeparatorChar)) -Force | Out-Null
+    }
+    if (@($Decision.cache).Count -gt 0) { $argsList += @('-GlobalPackagesFolder', $cacheDir) }
+    else { $argsList += @('-GlobalPackagesFolder', (Join-Path $Work '_nocache')) }
+
+    # Semicolon-joined into ONE argument, and passed even when empty: an empty list is the
+    # "no sources readable" case, which the script deliberately treats as "might be
+    # Orchestrator". One argument because `pwsh -File` binds only the first value of an array
+    # parameter and hands the rest to the next free positional slot - which, here, was -Version.
+    # That produced a pin of "[C:\ProgramData\UiPath\Packages]" and an unparseable project.json.
+    $argsList += @('-PackageSource', (@($Decision.sources) -join ';'))
+
+    if ($Decision.PSObject.Properties['login'] -and $Decision.login) {
+        $argsList += @('-LoginStatus', $Decision.login)
+    }
+
+    if ($Decision.PSObject.Properties['progressMd'] -and $Decision.progressMd) {
+        New-Item -ItemType Directory -Path (Join-Path $Work 'Documentation') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $Work 'Documentation/Progress.md') -Value $Decision.progressMd
+    }
+    if ($Decision.PSObject.Properties['agentsMd'] -and $Decision.agentsMd) {
+        Set-Content -LiteralPath (Join-Path $Work 'AGENTS.md') -Value $Decision.agentsMd
+    }
+
+    # A case with no fake `uip` must not be allowed to reach a real restore, so it runs -DryRun.
+    $fake = if ($Decision.PSObject.Properties['fakeUip']) { [string] $Decision.fakeUip } else { '' }
+    if (-not $fake) { $argsList += '-DryRun' }
+
+    $savedPath = $env:PATH
+    try {
+        if ($fake) {
+            $binDir = Join-Path $Work '_bin'
+            New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $binDir 'uip.ps1') -Value $fake
+            $env:PATH = $binDir + [IO.Path]::PathSeparator + $env:PATH
+        }
+        $output = & pwsh -NoProfile -File $script:TargetScript @argsList 2>&1 | Out-String
+        $exit = $LASTEXITCODE
+    }
+    finally { $env:PATH = $savedPath }
+
+    Add-Result $Name 'exit code' ($exit -eq $Decision.exitCode) "expected $($Decision.exitCode), got $exit"
+
+    # .Contains, NOT -like. In a PowerShell wildcard pattern the BACKTICK is the escape
+    # character, so a needle quoting a command - "`uip rpa uia` lists its subcommands" - silently
+    # becomes "uip rpa uia lists its subcommands" and never matches output that has the backticks
+    # in it. The needles here are literal strings from the script's own messages, and this file
+    # quotes commands the way the script does, so ordinal containment is what is wanted
+    # throughout. (`[` and `]` would bite the same way - every version pin in these messages is
+    # written "[26.10.4]".)
+    foreach ($needle in @($Decision.contains)) {
+        $ok = $output.Contains([string] $needle)
+        Add-Result $Name "says '$(if ($needle.Length -gt 44) { $needle.Substring(0,44) + '...' } else { $needle })'" `
+            $ok $(if ($ok) { 'yes' } else { 'MISSING' })
+    }
+    foreach ($needle in @($Decision.notContains)) {
+        $ok = -not $output.Contains([string] $needle)
+        Add-Result $Name "never says '$(if ($needle.Length -gt 36) { $needle.Substring(0,36) + '...' } else { $needle })'" `
+            $ok $(if ($ok) { 'correct' } else { 'PRESENT' })
+    }
+
+    # The pin is never lowered, whatever the restore did. AGENTS.md is explicit that a failed
+    # restore is not a licence to relax a pin, so the two things it names are asserted by name.
+    if ($Decision.PSObject.Properties['pinAfter'] -and $Decision.pinAfter) {
+        $after = ((Read-Text (Join-Path $Work 'project.json')) | ConvertFrom-Json)
+        $act = [string] $after.dependencies.'UiPath.UIAutomation.Activities'
+        $cli = [string] $after.dependencies.'UiPath.UIAutomation.CLI'
+        $want = [string] $Decision.pinAfter
+        $ok = ($act -eq $want -and $cli -eq $want)
+        Add-Result $Name 'pin after the restore' $ok `
+            $(if ($ok) { "both $want" } else { "Activities='$act' CLI='$cli', expected both '$want'" })
+
+        $mrBefore = ($Before | ConvertFrom-Json).runtimeOptions.mustRestoreAllDependencies
+        $mrAfter = $after.runtimeOptions.mustRestoreAllDependencies
+        Add-Result $Name 'mustRestoreAllDependencies' ($mrBefore -eq $mrAfter) `
+            $(if ($mrBefore -eq $mrAfter) { "still $mrBefore" } else { "CHANGED: $mrBefore -> $mrAfter" })
+    }
+
+    if (@($results | Where-Object { $_.Case -eq $Name -and -not $_.Pass }).Count -gt 0) {
+        Write-Host "--- $Name : script output ---" -ForegroundColor DarkGray
+        Write-Host $output -ForegroundColor DarkGray
+    }
+}
+
 try {
     foreach ($name in $caseDirs) {
         $dir = Join-Path $caseRoot $name
@@ -88,8 +204,10 @@ try {
             continue
         }
         $cfg = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
+
+        $decision = if ($cfg.PSObject.Properties['decision']) { $cfg.decision } else { $null }
         $expectedPath = Join-Path $dir 'expected.project.json'
-        if (-not (Test-Path -LiteralPath $expectedPath)) {
+        if (-not $decision -and -not (Test-Path -LiteralPath $expectedPath)) {
             Add-Result $name 'expected.project.json' $false 'missing'
             continue
         }
@@ -104,8 +222,13 @@ try {
 
         $before = Read-Text (Join-Path $work 'project.json')
 
+        if ($decision) {
+            Invoke-DecisionCase -Name $name -Work $work -Decision $decision -Role $cfg.role -Before $before
+            continue
+        }
+
         # No -Restore: the restore authenticates, and CI must not sign in to anything.
-        $output = & pwsh -NoProfile -File $script -ProjectPath $work -Role $cfg.role 2>&1 | Out-String
+        $output = & pwsh -NoProfile -File $script:TargetScript -ProjectPath $work -Role $cfg.role 2>&1 | Out-String
         $exit = $LASTEXITCODE
 
         $after = Read-Text (Join-Path $work 'project.json')

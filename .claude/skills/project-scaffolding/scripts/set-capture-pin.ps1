@@ -50,6 +50,33 @@
     signs in, under whoever's identity the local token holds. PASSING THIS SWITCH IS THE ASKING.
     Without it, project.json is still edited and the restore is reported as outstanding.
 
+.PARAMETER AutoRestore
+    Work out whether the restore needs asking about AT ALL, and run it when it does not.
+
+    The pin written without a restore is a pin that is not in effect: `uip rpa uia` still lists
+    zero subcommands, capture still does not work, and the person is left with a question they
+    cannot judge ("may I authenticate to the package server?"). But the ask-first rule is not
+    negotiable either.
+
+    Both hold, because the question only arises in one of four cases:
+
+      not signed in              STOP. The feed needs a sign-in and that is the person's to do
+      every dependency cached    RUN. A restore that resolves from the local NuGet cache
+                                 contacts no feed, so there is nothing to consent to
+      no Orchestrator feed       RUN. The restore authenticates to nothing
+      Orchestrator feed          ASK -- ONCE, as a standing consent for this project, recorded
+                                 in Documentation/Progress.md. Recorded yes: run. Otherwise: do
+                                 not run, and print the question to put to the person
+
+    The consent covers PACKAGE RESTORES FOR THIS PROJECT ONLY. Never `uip login`, never
+    publishing, never a job, never any change to Orchestrator.
+
+    -Restore still means "I am telling you to, now" and skips the decision.
+
+.PARAMETER ProgressPath
+    Where the recorded consent is read from. Defaults to
+    <ProjectPath>\Documentation\Progress.md.
+
 .PARAMETER Force
     Apply the pin even when the project looks like a Dispatcher. For the case the signals get
     wrong; it prints what it overrode.
@@ -76,13 +103,37 @@ param(
     [Parameter(Mandatory)] [string] $ProjectPath,
     [ValidateSet('auto', 'Performer', 'Dispatcher')] [string] $Role = 'auto',
     [switch] $Restore,
+    [switch] $AutoRestore,
     [switch] $Force,
     [switch] $DryRun,
-    [string] $Version = '26.10.4'
+    [string] $Version = '26.10.4',
+    [string] $ProgressPath,
+
+    # Test seams. The decision below reads four things from outside the project - the NuGet
+    # cache location, the configured package sources, the login state and the project's recorded
+    # consent - and each case has to be fixturable without a NuGet install, a feed or a tenant.
+    # Unset, every one of them reads the real machine.
+    [string] $GlobalPackagesFolder,
+
+    # SEMICOLON-SEPARATED, like NuGet's own source lists - not a [string[]]. `pwsh -File` binds
+    # only the FIRST value of an array parameter and treats the rest as positional arguments,
+    # verified: `-PackageSource https://a C:\b` bound the URL and then handed `C:\b` to the next
+    # free positional slot, which is -Version, so the pin became "[C:\b]" and the written JSON
+    # was invalid. The fixture caught it; the shape is a string because this seam has to be
+    # drivable from a command line.
+    [string] $PackageSource,
+    [ValidateSet('', 'LoggedIn', 'Expired', 'Unknown')] [string] $LoginStatus = ''
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# Captured HERE, at script scope, and not inside Get-ConfiguredSource. $PSBoundParameters inside
+# a function describes THAT FUNCTION's parameters, so the check read an empty collection, the
+# -PackageSource override was silently ignored, and the decision ran against the real machine's
+# feeds while appearing to use the fixture's. A test seam that quietly stops being a seam is
+# worse than no seam at all - it makes a fixture pass for a reason it is not testing.
+$script:HasSourceOverride = $PSBoundParameters.ContainsKey('PackageSource')
 
 function Say {
     param(
@@ -94,6 +145,156 @@ function Say {
         'skip' { 'DarkGray' } 'fail' { 'Red' }
     }
     Write-Host ('{0,-7} {1}' -f $State.ToUpper(), $Message) -ForegroundColor $colour
+}
+
+# ---------------------------------------------------------------------------
+# Does the restore need asking about?
+#
+# Four readers, one decision. Each reader is overridable by a parameter so the decision can be
+# fixtured without NuGet, a feed or a tenant.
+# ---------------------------------------------------------------------------
+
+function Get-GlobalPackagesFolder {
+    if ($GlobalPackagesFolder) { return $GlobalPackagesFolder }
+    if ($env:NUGET_PACKAGES) { return $env:NUGET_PACKAGES }
+    if (Get-Command 'dotnet' -ErrorAction SilentlyContinue) {
+        # "global-packages: C:\Users\me\.nuget\packages\" - split on the FIRST colon only; the
+        # path itself contains one.
+        $line = @(& dotnet nuget locals global-packages --list 2>$null) |
+            Where-Object { $_ -match '^\s*global-packages:' } | Select-Object -First 1
+        if ($line) {
+            $v = ($line -replace '^\s*global-packages:\s*', '').Trim()
+            if ($v) { return $v }
+        }
+    }
+    Join-Path ([Environment]::GetFolderPath('UserProfile')) '.nuget\packages'
+}
+
+function Get-ConfiguredSource {
+    if ($script:HasSourceOverride) {
+        return @($PackageSource -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    }
+
+    $found = [System.Collections.Generic.List[string]]::new()
+
+    # The project's own nuget.config, and any in a folder above it - NuGet walks up, so a source
+    # two directories above still applies to this restore.
+    $dir = $ProjectPath
+    for ($i = 0; $i -lt 6 -and $dir; $i++) {
+        foreach ($f in 'nuget.config', 'NuGet.Config', 'NuGet.config') {
+            $p = Join-Path $dir $f
+            if (Test-Path -LiteralPath $p -PathType Leaf) {
+                foreach ($m in [regex]::Matches((Get-Content -LiteralPath $p -Raw), 'value\s*=\s*"([^"]+)"')) {
+                    $found.Add($m.Groups[1].Value)
+                }
+            }
+        }
+        $parent = Split-Path -Parent $dir
+        if ($parent -eq $dir) { break }
+        $dir = $parent
+    }
+
+    # The user-level config.
+    $userCfg = Join-Path $env:APPDATA 'NuGet\NuGet.Config'
+    if ($env:APPDATA -and (Test-Path -LiteralPath $userCfg -PathType Leaf)) {
+        foreach ($m in [regex]::Matches((Get-Content -LiteralPath $userCfg -Raw), 'value\s*=\s*"([^"]+)"')) {
+            $found.Add($m.Groups[1].Value)
+        }
+    }
+
+    # And whatever dotnet itself reports, which folds in machine-level config.
+    if (Get-Command 'dotnet' -ErrorAction SilentlyContinue) {
+        foreach ($l in @(& dotnet nuget list source 2>$null)) {
+            foreach ($m in [regex]::Matches([string] $l, '(https?://\S+)')) { $found.Add($m.Groups[1].Value) }
+        }
+    }
+
+    @($found | Where-Object { $_ -match '^(https?|file)://|^\\\\|^[A-Za-z]:\\' } | Select-Object -Unique)
+}
+
+# An Orchestrator-hosted feed is the ONLY case that authenticates. Identified two ways: the URL
+# says so, or its host is the Orchestrator host this project recorded in its own AGENTS.md.
+function Test-OrchestratorFeed {
+    param([string[]] $Sources, [string] $OrchestratorHost)
+    foreach ($s in @($Sources)) {
+        if ($s -match '(?i)orchestrator') { return $true }
+        if ($OrchestratorHost) {
+            try {
+                $h = ([uri] $s).Host
+                if ($h -and $h -ieq $OrchestratorHost) { return $true }
+            }
+            catch { }
+        }
+    }
+    return $false
+}
+
+function Get-RecordedOrchestratorHost {
+    $agents = Join-Path $ProjectPath 'AGENTS.md'
+    if (-not (Test-Path -LiteralPath $agents -PathType Leaf)) { return $null }
+    $m = [regex]::Match((Get-Content -LiteralPath $agents -Raw),
+        '(?im)^\|\s*\*{0,2}Orchestrator host\*{0,2}\s*\|\s*<?([^|>\s]+)>?\s*\|')
+    if (-not $m.Success) { return $null }
+    $v = $m.Groups[1].Value.Trim().Trim('`')
+    if ($v -match '^<' -or $v -match '(?i)example\.internal') { return $null }
+    try { return ([uri] $v).Host } catch { return $v }
+}
+
+# yes / ask / unrecorded, read from the project's own Progress.md.
+function Get-RecordedConsent {
+    $p = if ($ProgressPath) { $ProgressPath } else { Join-Path $ProjectPath 'Documentation\Progress.md' }
+    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { return 'unrecorded' }
+    $txt = Get-Content -LiteralPath $p -Raw
+    # The canonical form is the before-we-start table row; the prose form is accepted too, since
+    # a person writing the answer by hand will not reproduce a table.
+    $m = [regex]::Match($txt, '(?im)^\|\s*Package downloads\s*\|\s*(yes|no|ask)')
+    if (-not $m.Success) {
+        $m = [regex]::Match($txt, '(?im)package[- ]restore consent\s*[:=]\s*(yes|no|ask)')
+    }
+    if (-not $m.Success) { return 'unrecorded' }
+    if ($m.Groups[1].Value -match '(?i)^yes') { return 'yes' }
+    return 'ask'
+}
+
+function Get-LoginStatus {
+    if ($LoginStatus) { return $LoginStatus }
+    if (-not (Get-Command 'uip' -ErrorAction SilentlyContinue)) { return 'Unknown' }
+    try {
+        # STDOUT only. `uip` writes [perf] timing lines to stderr and they are not failure.
+        $out = & uip login status --output json 2>$null | Out-String
+        if (-not $out.Trim()) { return 'Unknown' }
+        $s = [string] ($out | ConvertFrom-Json).Data.Status
+        if ($s -in 'Success', 'Authenticated', 'Logged in', 'LoggedIn') { return 'LoggedIn' }
+        if ($s) { return 'Expired' }
+        return 'Unknown'
+    }
+    catch { return 'Unknown' }
+}
+
+# Every dependency present in the local cache means the restore cannot need a feed.
+#
+# NOTE, and this is a correction to the obvious version of this check: it is NOT enough that the
+# two UI Automation packages are cached. A restore resolves the WHOLE dependency set, so a
+# Performer carrying Swisscom.FinnovaLibrary will still reach the Orchestrator-hosted feed for
+# that, and "the pinned packages are cached" would have authorised an authenticated read on the
+# strength of two of fifteen packages. The precondition is therefore ALL of them - which is also
+# why this is checked BEFORE the restore rather than inferred from its output afterwards.
+function Test-AllDependenciesCached {
+    param([string] $CacheFolder, $Dependencies)
+    if (-not $CacheFolder -or -not (Test-Path -LiteralPath $CacheFolder -PathType Container)) {
+        return [pscustomobject]@{ AllCached = $false; Missing = @('(the NuGet cache folder does not exist)') }
+    }
+    $missing = [System.Collections.Generic.List[string]]::new()
+    foreach ($p in @($Dependencies)) {
+        # "[26.10.4]" -> "26.10.4". A range we cannot pin to one folder is treated as not cached.
+        $raw = [string] $p.Value
+        $ver = $raw -replace '[\[\]()]', ''
+        if ($ver -match '[,*]' -or -not $ver) { $missing.Add("$($p.Name) $raw (not an exact version)"); continue }
+        # NuGet lowercases both folder names.
+        $dir = Join-Path (Join-Path $CacheFolder $p.Name.ToLowerInvariant()) $ver.ToLowerInvariant()
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { $missing.Add("$($p.Name) $ver") }
+    }
+    [pscustomobject]@{ AllCached = ($missing.Count -eq 0); Missing = @($missing) }
 }
 
 # --- locate the project ------------------------------------------------------
@@ -285,11 +486,97 @@ else {
     }
 }
 
-# --- restore, and prove capture works ----------------------------------------
-if (-not $Restore) {
+# --- does the restore need asking about? --------------------------------------
+#
+# A pin written without a restore is a pin that is NOT IN EFFECT: `uip rpa uia` still lists zero
+# subcommands and capture still does not work. For a non-developer the result is the worst of
+# both worlds - a change that looks applied, plus a question they cannot judge. So the question
+# is narrowed to the one case that actually authenticates, rather than asked every time.
+$doRestore = [bool] $Restore
+if ($AutoRestore -and -not $Restore) {
+    $cache = Get-GlobalPackagesFolder
+    $sources = @(Get-ConfiguredSource)
+    $orchHost = Get-RecordedOrchestratorHost
+    $isOrchFeed = Test-OrchestratorFeed -Sources $sources -OrchestratorHost $orchHost
+
+    # The POST-EDIT dependency set, which is what the restore will actually resolve. Reading
+    # $proj here would test the version the pin just replaced and would not see the CLI package
+    # at all when the pin had just added it - so a project could be called "fully cached" on the
+    # strength of a dependency set that no longer exists.
+    $effectiveDeps = @(($edited | ConvertFrom-Json).dependencies.PSObject.Properties)
+    $cached = Test-AllDependenciesCached -CacheFolder $cache -Dependencies $effectiveDeps
+    $login = Get-LoginStatus
+
+    Say info ("sources: $(if ($sources.Count) { $sources -join ', ' } else { '(none readable)' })")
+
+    if ($cached.AllCached) {
+        # No feed is contacted, so there is nothing to consent to - even when not signed in.
+        # Checked before the restore rather than inferred from its output, because "nothing was
+        # fetched" is a precondition we can establish and an output we cannot reliably parse.
+        $doRestore = $true
+        Say info ("every dependency is already in the local NuGet cache ($cache), so the restore " +
+                  'resolves offline and contacts no feed. Running it without asking.')
+    }
+    elseif (-not $sources -or $sources.Count -eq 0) {
+        # Conservative: unreadable configuration is treated as "might be Orchestrator", because
+        # guessing wrong in the other direction means authenticating without consent.
+        Say info ('no package sources could be read, so whether the restore authenticates is ' +
+                  'unknown. Treating it as the Orchestrator case rather than assuming it is safe.')
+        $isOrchFeed = $true
+    }
+    elseif (-not $isOrchFeed) {
+        $doRestore = $true
+        Say info ('no Orchestrator / Automation Suite feed among the configured sources, so the ' +
+                  'restore authenticates to nothing. Running it without asking.')
+    }
+
+    if (-not $doRestore -and $isOrchFeed) {
+        if ($login -eq 'Expired' -or $login -eq 'Unknown') {
+            # Do NOT attempt it. A restore against a feed you are not signed in to fails in a way
+            # that reads as "the package is missing", which is the wrong diagnosis and sends
+            # someone to change the pin.
+            Say fail ('not signed in (uip login status: ' + $login + '), and the package server ' +
+                      'needs a sign-in before it will hand over packages. NOT attempting the ' +
+                      'restore - it would fail as if the package were missing. The pin IS written.')
+            Say info ('Tell the person, in these words: "the company package server needs you to ' +
+                      'sign in before I can download the UiPath packages. Type /connect and I will ' +
+                      'walk you through it." The sign-in itself is theirs to run (`uip login`); ' +
+                      'see the `connect` command. Then re-run this script.')
+            exit 1
+        }
+
+        $consent = Get-RecordedConsent
+        if ($consent -eq 'yes') {
+            $doRestore = $true
+            Say info ('the project records a standing consent for package downloads, so the ' +
+                      'restore runs without asking again. That consent covers PACKAGE RESTORES ' +
+                      'FOR THIS PROJECT ONLY - not uip login, not publishing, not jobs, not any ' +
+                      'change to Orchestrator.')
+        }
+        else {
+            Say info ('the configured feed is Orchestrator-hosted, so `uip rpa restore` signs in. ' +
+                      'That needs asking - ONCE, as a standing consent for this project.')
+            Say info ('Ask, in these words: "Some steps need to download UiPath packages from the ' +
+                      "company's package server, which signs in with your UiPath account. May I do " +
+                      'that automatically for this project whenever a package is missing? ' +
+                      '(yes / ask me each time)"')
+            Say info ('Record the answer in Documentation/Progress.md as a `| Package downloads | ' +
+                      'yes ... |` row, saying that it covers package restores for THIS PROJECT ONLY ' +
+                      '- never uip login, publishing, jobs or any Orchestrator change. Then re-run ' +
+                      'with -AutoRestore and it will not ask again.')
+            Say info ('project.json is written and correct. The pin does not take effect until the ' +
+                      'packages are restored, so capture will still report no subcommands until then.')
+            exit 0
+        }
+    }
+}
+
+if (-not $doRestore) {
     Say info ('restore NOT run. On Automation Suite the package feed is Orchestrator-hosted, so ' +
               '`uip rpa restore` authenticates - it is opt-in here, and passing -Restore is the asking. ' +
-              'The pin does not take effect until the packages are restored.')
+              'The pin does not take effect until the packages are restored. Pass -AutoRestore to ' +
+              'have the three no-question cases (local cache, non-Orchestrator feed, recorded ' +
+              'consent) handled without one.')
     exit 0
 }
 
@@ -304,24 +591,48 @@ if (-not (Get-Command 'uip' -ErrorAction SilentlyContinue)) {
 }
 
 Say info "running: uip rpa restore `"$ProjectPath`""
-& uip rpa restore $ProjectPath
+$restoreOut = & uip rpa restore $ProjectPath 2>&1 | Out-String
+Write-Host $restoreOut
 if ($LASTEXITCODE -ne 0) {
-    Say fail ('the restore failed. The pin is written and correct; the packages are not on the feed, ' +
-              'or the feed needs a sign-in. Do NOT work around this by relaxing a pin.')
+    # Name the package and the version, and STOP. The pin is not lowered, no other version is
+    # tried, and mustRestoreAllDependencies is not touched - AGENTS.md is explicit that a failed
+    # restore is not a licence to relax a pin, and "the package is not on the feed" is a thing
+    # for a person to fix on the feed, not in project.json.
+    $notFound = @([regex]::Matches($restoreOut, "(?im)(?:Unable to find package|is not found|could not be found|NU1101|NU1102)[^\r\n]*") |
+        ForEach-Object { $_.Value.Trim() } | Select-Object -Unique)
+    if ($notFound.Count -gt 0) {
+        Say fail ("the restore failed because a package is not on the feed: " + ($notFound -join ' | '))
+        Say fail ("In plain words: `"UiPath.UIAutomation.Activities and UiPath.UIAutomation.CLI must " +
+                  "both be at $Version, and the package server does not have one of them. Someone who " +
+                  "administers the feed has to publish it.`"")
+        Say info ('STOPPING here on purpose. The pin is NOT lowered, no other version is tried, and ' +
+                  'mustRestoreAllDependencies is NOT touched. A different version is a different ' +
+                  'capture tool, and relaxing the restore flag hides the problem rather than fixing it.')
+        exit 1
+    }
+    Say fail ('the restore failed. The pin is written and correct; the packages may not be on the feed, ' +
+              'or the feed needs a sign-in (`uip login status`). Do NOT work around this by relaxing a ' +
+              'pin or mustRestoreAllDependencies. The output above is the diagnosis.')
     exit 1
 }
 Say ok 'restore succeeded.'
 
-# The capture smoke test, in the same shape preflight check 6c runs it. Kept here as three
-# lines rather than factored out: the alternative is parsing preflight's printed report for one
+# PROVE IT TOOK EFFECT. A successful restore is not the claim - a working capture tool is, and
+# the two have come apart before. Same probe as preflight check 6c; kept here as three lines
+# rather than factored out, because the alternative is parsing preflight's printed report for one
 # row, which breaks the moment a line is reworded. If the probe changes, change it in both.
 $uiaHelp = & uip rpa uia --project-dir $ProjectPath --help 2>$null | Out-String
 if ($uiaHelp -match '(?m)^\s*│\s*(snapshot|interact|target-app|object-repository)\b') {
-    Say ok 'capture smoke test: `uip rpa uia` lists its subcommands. Capture will work.'
+    Say ok 'capture smoke test: `uip rpa uia` lists its subcommands.'
+    Say ok 'Say this back, in these words: "Capture is ready."'
     exit 0
 }
 
-Say fail ('capture smoke test: `uip rpa uia` still lists no subcommands. The pin is correct, so the ' +
-          'remaining cause is usually that no Studio instance has this project open - ' +
-          '`uip rpa studio start`, open the project, then re-run. Full checks: preflight.')
+Say fail ('capture smoke test: `uip rpa uia` still lists no subcommands, although the restore ' +
+          'succeeded and the pin is correct.')
+Say info ('Say this back, in these words: "The packages are pinned and downloaded, but capture ' +
+          'still is not working, because UiPath Studio does not have this project open." Then: ' +
+          '`uip rpa studio start`, open the project, and re-run. If Studio IS open with this ' +
+          'project, run preflight - and note that this PC may be on Studio 27.x while the ' +
+          "$Version pin was verified on 26.x tooling, which is then the first suspect.")
 exit 1

@@ -172,6 +172,58 @@ name a new credential asset after the vault object it mirrors.
 | Framework tuning (`MaxRetryNumber`, log messages) | `Constants` sheet |
 | A business rule a user should change | Camunda DMN table — see the `standards` skill, `references/systems/camunda-system.md` |
 
+## The one standing consent: package restores for this project
+
+**This is a defined, narrow exception to the ask-first rule, written down here rather than left as
+an agent's interpretation.**
+
+The ask-first rule is *"does this authenticate to, or change, Orchestrator?"*, and
+`uip rpa restore` on this estate **does** authenticate: the package feed is Orchestrator-hosted,
+so the restore signs in under whoever's identity the local token holds. It changes nothing. It is
+on the list because a read that signs in still signs in.
+
+But the question has to be asked before **every** restore, and a capturing project needs one at
+scaffold time and again before the first capture. For a non-developer the result was the worst of
+both worlds: *"may I perform an authenticated read against the Orchestrator-hosted feed?"* is not a
+question they can judge, and declining it leaves a capture pin that is written and **not in
+effect** — which looks applied and does nothing.
+
+So the question is asked **once per project**, in words that can be answered:
+
+> Some steps need to download UiPath packages from the company's package server, which signs in
+> with your UiPath account. May I do that automatically for this project whenever a package is
+> missing? (yes / ask me each time)
+
+| | |
+|---|---|
+| **Recorded** | `Documentation/Progress.md`, in the before-we-start table (`\| Package downloads \| yes … \|`). A committed file, and nothing secret goes in it |
+| **Scope — and this is the whole exception** | **package restores for this project only** |
+| **Explicitly NOT covered** | `uip login` · publishing · `uip or packages upload` · starting a job · creating or changing a process, asset, queue, trigger or folder · **any** other `uip or …` · a restore in a different project |
+| **Answered "ask me each time"** | today's behaviour, unchanged: the question before every restore |
+
+**Restate the scope every time the consent is used.** A standing permission whose limits are not
+said out loud is how a narrow exception quietly widens.
+
+### Three cases need no consent at all, and that is the bigger half
+
+Before the question is reached, the restore is checked for whether it authenticates **anything**:
+
+| | |
+|---|---|
+| **Every dependency already in the local NuGet cache** | the restore resolves from disk and contacts no feed. Run it. Note that a cache hit on the two UI Automation packages is **not** enough — a restore resolves the *whole* dependency set, so a Performer carrying `Swisscom.PHI` still reaches the feed for that |
+| **No Orchestrator / Automation Suite feed among the configured sources** | the restore authenticates to nothing. Run it |
+| **Not signed in** (`uip login status` Expired) | **stop, and do not attempt it.** A restore against a feed you are not signed in to fails as *"the package is not on the feed"* — the wrong diagnosis, and the one that sends someone to change a pin. The sign-in is the person's to run; point at `/connect` |
+
+Sources that cannot be read at all are treated as the Orchestrator case, because guessing wrong in
+the other direction means authenticating without consent.
+
+Applied by the `project-scaffolding` skill, `scripts/set-capture-pin.ps1 -AutoRestore`; the six
+cases are fixtured in `tests/capture-pin/decision-*`.
+
+**And a failed restore is still never a licence to relax a pin.** If the package is not on the
+feed, say exactly that, name the package and version, and stop — do not lower the version, do not
+try another, do not touch `mustRestoreAllDependencies`.
+
 ## Gaps
 
 - **No Bool asset is evidenced.** If you need one, `Get Asset` supports it, but there is no
