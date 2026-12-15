@@ -103,8 +103,9 @@ needs belongs to whoever administers the robot.
 > `C:\Program Files\UiPathPlatform\Assistant\<version>\UiPath.Assistant.exe`. The claim came from
 > a path check that tested three fixed locations under `...\UiPath\Studio\` and missed the
 > `UiPathPlatform\<product>\<version>\` layout — so **"not installed" was inferred from a missed
-> path**. Before telling anyone a UiPath component is absent, check where it actually is: a
-> fixed list of paths cannot answer that question, and *"not found"* is never *"not installed"*.
+> path**. Before telling anyone a UiPath component is absent, run discovery — a fixed list of
+> paths cannot answer that question, and *"not found"* is never *"not installed"*. The
+> `project-scaffolding` skill, `references/finding-uipath-tools.md`.
 
 What is settled:
 
