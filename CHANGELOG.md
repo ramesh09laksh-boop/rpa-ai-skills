@@ -40,7 +40,7 @@ machine, not from reasoning about it.
 | stage 4–5's decision on this PC: `ready-open-and-continue`, google.ch opened in a new window, **no pause**, no existing window touched | the two `validate-project` rules, both directions |
 | **Capture works on Studio 27.0.207-cloud.26361 with the `[26.10.4]` pin** — real Studio holding the demo project open, `uip rpa uia` listing all eight subcommands. This was the round's main open risk and it is **closed** | |
 | **`leaf-body-stub` reports exactly the six throwing stubs** on the real demo project, where it previously reported 0 | |
-| **`invoke-argument-unbound` stays silent on the real project and fires when the defect is reintroduced** — calibrated both ways on `SetTransactionStatus.xaml` | |
+| **`invoke-argument-unbound` calibrated both ways on the real project** — silent as it stands, fires when the defect is reintroduced on `SetTransactionStatus.xaml`, naming the workflow and the argument | |
 | **Studio, UiPath Assistant and `UiRobot.exe` are all installed** on the maintainer's machine, which corrects a v0.2.6 claim made from the broken detection | |
 
 ### The capture pin on Studio 27 — the round's main open risk, now closed
@@ -59,6 +59,27 @@ same class of false claim this release exists to stop.
 **The pin itself is unchanged**, and still does not move without a run that proves a new one. Note
 that the three versions are independent and all differing is normal rather than something to tidy:
 Studio `27.0.207`, `studioVersion 26.10.0.0` in `project.json`, UIA at `26.10.4`.
+
+### One correction to the brief this release was written from
+
+The brief describes the demo's `SetTransactionStatus` as invoking Close and Kill **without the
+browser element threaded through**, so that both guards became no-ops. `invoke-argument-unbound`
+reports nothing on that project, and the reason is not a false negative — it is that **no committed
+state of the project has that shape**:
+
+| Demo commit | Callees **declare** `in_BrowserElement` | Caller **binds** it | The rule |
+|---|---|---|---|
+| `c0634a3` *"non-queue GetTransactionData + 0-transaction guard"* | **no** | no | correctly silent — nothing is declared, so nothing is unbound |
+| `15e60d2` *"browser instance threaded end to end"* | yes | **yes** | correctly silent — it is bound |
+| `dc23878` (current) | yes | yes | correctly silent |
+
+So the caller-omits-a-declared-argument state existed, if at all, only inside the working session
+and was never committed; `c0634a3`'s actual state is *"the browser is not threaded anywhere yet"*,
+which is incomplete wiring rather than an unbound argument, and is visible rather than silent.
+
+**The rule is still the right rule** — the shape it catches is real, it is what `uip rpa build`
+passes, and it is calibrated both ways on this project. But the claim *"it would have caught the
+demo defect"* is not supported by the demo's history, so it is not made.
 
 ### Added
 
