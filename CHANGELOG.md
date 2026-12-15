@@ -23,7 +23,7 @@ person is not genuinely needed.
 | Does `-Role Performer` on a Dispatcher pin it anyway? | **No** — it refuses, names which field said Dispatcher, and exits 1. `-Force` overrides and says that it did. Both paths run by hand |
 | What does `uip login` actually accept? | Read off `uip login --help` on host **1.204.0**, 2026-12-15. `--authority`, `--tenant`, `--organization`, `--profile`, `--no-browser` are real. Its own examples show `uip login --interactive`, which is **not in its options list** — recorded as a discrepancy rather than copied as fact |
 | Should the agent run `uip login` for the user? | **No, and this is the CLI's own instruction**: *"when a person will do the sign-in, they should run the command themselves in their own terminal, not through an agent's shell tool"* |
-| Does `/connect` work end to end on this machine? | **Not verifiable here.** No Studio, no UiPath Assistant and no `UiRobot.exe` are installed; `uip login status` reports `Expired`, and signing in is ask-first. See *Known open* |
+| Does `/connect` work end to end on this machine? | **Not end to end.** `uip login status` reports `Expired` and the sign-in is the person's to run, so nothing past it has been walked. Studio, UiPath Assistant and `UiRobot.exe` **are all installed** (`27.0.207-cloud.26361`) — an earlier version of this row said they were not, which came from the broken path detection v0.2.7 fixes. See *Known open* |
 
 ### Added
 
@@ -97,12 +97,24 @@ person is not genuinely needed.
 
 ### Known open
 
-- **`/connect` is unverified end to end on the maintainer's machine**, and the walkthrough says so
-  in the file itself rather than only here. No Studio, no UiPath Assistant and no `UiRobot.exe`
-  are installed; `uip login status` reports `Expired` and signing in is ask-first. The
-  Assistant steps are therefore written as *"ask the person to read back what they see"* rather
-  than as button names — a confident wrong instruction costs more than a question. **Verify on a
-  machine with the estate installed before this is relied on.**
+- **`/connect` is unverified end to end**, and the walkthrough says so in the file itself rather
+  than only here. `uip login status` reports `Expired`, and the sign-in is the person's to run —
+  so the steps past it have not been walked.
+
+  > **Corrected 2026-12-15.** This entry previously read *"No Studio, no UiPath Assistant and no
+  > `UiRobot.exe` are installed."* **All three are installed**, and were at the time: Studio and
+  > UiRobot at `27.0.207-cloud.26361`, UiPath Assistant at the same version under
+  > `C:\Program Files\UiPathPlatform\Assistant\`. The claim came from the **broken path detection
+  > v0.2.7 fixes** — three hard-coded paths under `...\UiPath\Studio\` that missed the
+  > `UiPathPlatform` layout entirely. It is the same false "it is not installed" this release's
+  > successor exists to stop, and it reached the CHANGELOG. Left visible rather than quietly
+  > rewritten, because a corrected claim is worth more than a clean-looking one.
+
+  What is genuinely still open is narrower: the **Assistant's screens and wording** have not been
+  observed (the app is installed, but reading its Orchestrator settings needs a person at the
+  GUI), and nothing past the sign-in has been walked. The Assistant steps therefore stay written
+  as *"ask the person to read back what they see"* rather than as button names — a confident wrong
+  instruction costs more than a question.
 - **The new fixtures are not under `tests/fixtures/`, deliberately.** That suite asserts one
   directory per `validate-project` **rule** and fails on any directory that is not one, so a
   fixture for a different script would be reported there as an orphan rule. Two suites, two

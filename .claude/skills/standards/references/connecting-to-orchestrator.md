@@ -91,11 +91,20 @@ uses the robot, not your token.
 is a person's job for two reasons: it binds the machine, and the machine key or the sign-in it
 needs belongs to whoever administers the robot.
 
-> **Unverified here.** The Assistant's exact screens and wording change between versions, and
-> this was written on a machine with no Studio, no Assistant and no `UiRobot.exe` installed, so
-> no step below was observed. **Do not read a button name to the person as though it were
-> certain.** Ask them to open UiPath Assistant, look at its Orchestrator settings, and read back
-> what they see — then work from that. A confident wrong instruction costs more than a question.
+> **The Assistant's screens are unverified.** Its exact wording changes between versions and no
+> step below has been observed, because reading its Orchestrator settings needs a person at the
+> GUI. **Do not read a button name to the person as though it were certain.** Ask them to open
+> UiPath Assistant, look at its Orchestrator settings, and read back what they see — then work
+> from that. A confident wrong instruction costs more than a question.
+>
+> **What is installed is a separate question, and it is now answered.** This paragraph used to say
+> the machine had *"no Studio, no Assistant and no `UiRobot.exe` installed"*. That was wrong:
+> verified 2026-12-15, all three are present at `27.0.207-cloud.26361`, the Assistant at
+> `C:\Program Files\UiPathPlatform\Assistant\<version>\UiPath.Assistant.exe`. The claim came from
+> a path check that tested three fixed locations under `...\UiPath\Studio\` and missed the
+> `UiPathPlatform\<product>\<version>\` layout — so **"not installed" was inferred from a missed
+> path**. Before telling anyone a UiPath component is absent, check where it actually is: a
+> fixed list of paths cannot answer that question, and *"not found"* is never *"not installed"*.
 
 What is settled:
 
