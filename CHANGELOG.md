@@ -7,7 +7,10 @@ Tag each release (`git tag -a v<x.y> -m ...`) so a project can pin or roll back.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates are ISO.
 
-## [Unreleased] — v0.2.6
+## [v0.2.6] — 2026-12-15
+
+**Merged to `main` on 2026-12-15 via PR #8, and tagged `v0.2.6`** — the first tagged release since
+`v0.2.0`, so a project can pin to it or roll back to it. CI green on all eight jobs before merge.
 
 **`/start` for someone with no development background.** Three questions came back from
 colleagues on their first run — *"why was there no live capture?"*, *"how does this connect to
