@@ -1,20 +1,69 @@
 # `tests/` — proof that the checks still work
 
-Three suites, three runners. All are pure PowerShell, change nothing outside a temp directory, and
-authenticate to nothing — so all three run in CI and all three are always safe to run by hand.
+Four suites, four runners. All are pure PowerShell, change nothing outside a temp directory,
+authenticate to nothing, and open no browser — so all four run in CI and all four are always safe
+to run by hand.
 
 ```powershell
 pwsh -NoProfile -File tests/run-fixtures.ps1        # every validate-project rule still fires
 pwsh -NoProfile -File tests/run-capture-pin.ps1     # the right projects get pinned, and the
                                                     # restore asks only when it must
 pwsh -NoProfile -File tests/run-tool-discovery.ps1  # find-uipath-tools finds it, wherever it is
+pwsh -NoProfile -File tests/run-browser-ready.ps1   # the browser check pauses only when a
+                                                    # person is really needed
 ```
 
 **Which suite does a new fixture belong to?** `run-fixtures.ps1` asserts **one directory per
 `validate-project` rule**, both ways, and fails on any directory that is not a rule — so a fixture
-for a different script lands there as an orphan rule. That is why there are three runners rather
-than one, and why a fourth script needing fixtures gets a fourth runner rather than a folder under
-`fixtures/`.
+for a different script lands there as an orphan rule. That is why there is a runner per script
+rather than one for everything, and why the next script needing fixtures gets a fifth runner rather
+than a folder under `fixtures/`.
+
+**Three of the four assert WORDING, and that is deliberate.** `tool-discovery`, `capture-pin`'s
+`decision-*` cases and `browser-ready` all check literal sentences from their script's output, not
+only which branch ran. Every defect in this round was a *correct check reporting the wrong
+sentence* — *"Studio is not installed"* when it was running, *"may I perform an authenticated
+read"* to someone who cannot judge it, *"stage 4–5 needs a live Chrome session"* when Chrome was
+ready. A suite that only checked branches would have stayed green through all three.
+
+One shared mechanical lesson, since it cost a green assertion that was testing nothing: **match
+with `.Contains`, never `-like`.** In a PowerShell wildcard pattern the backtick is the escape
+character and `[`/`]` are a character class, so a needle quoting a command (``` `uip rpa uia` ```)
+or a version pin (`[26.10.4]`) silently matches something other than itself.
+
+## `run-browser-ready.ps1` — open the page, or pause, but decide
+
+After stage 3 of a real run the agent stopped with *"stage 4–5 needs a live Chrome session on your
+machine"* and waited. Chrome **and** the UiPath extension were already installed on that PC, and
+the target needed no login. Nothing required a person.
+
+```
+tests/browser-ready/
+  ready-no-login/        the demo PC — open the URL and carry on. The only case that exits 0
+  ready-login-needed/    open the page, then pause ONCE, and never ask for a password
+  extension-missing/     no allowed id in any profile — pause, name the route, change nothing
+  extension-disabled/    installed but disable_reasons non-empty — a folder-only check passes
+  native-host-missing/   extension present and enabled, and still cannot reach UiPath
+  browser-not-found/     ask for the path. Never "not installed"
+  login-unknown/         the SDD does not say — ask that one question, assume neither way
+  toolchain-not-ready/   `uip rpa uia` is silent — say it is NOT the browser, and do not loop
+```
+
+Four seams are stubbed (`-BrowserPath`, `-UserDataRoot`, `-NativeHostManifest`,
+`-CaptureSmokeTest`); the browser-profile tree and the native-host manifest are **materialised for
+real**, so the profile walking and the manifest parsing are exercised rather than faked.
+`extension-disabled` carries `disable_reasons`, which is the shape **current Chrome actually
+uses** — the `state` property that every description of that file format keys on was absent from
+all ten extensions on Chrome 159.
+
+Two things recorded rather than implied:
+
+- **The browser SEARCH itself is not fixtured.** `browser-not-found` drives the not-found state
+  through `-BrowserPath`, because the registry App Paths and default-folder lookup cannot be
+  stubbed. It asserts the decision and the sentence, which are identical either way. The search was
+  exercised by a real run on this estate's PC, where Chrome came back from registry App Paths.
+- **Every case asserts `opened nothing`.** A test suite that opens a browser window on a developer's
+  screen — or a CI runner's — is a test suite people switch off.
 
 ## `run-tool-discovery.ps1` — the install is not where the list said
 

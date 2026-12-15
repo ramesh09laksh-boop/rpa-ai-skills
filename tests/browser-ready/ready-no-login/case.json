@@ -1,0 +1,16 @@
+{
+  "what": "Everything ready and the start page needs no login. Open it and carry on - NO pause. This is the demo PC.",
+  "browserInstalled": true,
+  "nativeHost": true,
+  "allowedIds": ["ndmegdjihnhfmljjoaiimbipfhodnbgf","panimgephjhgjkfloepibbdmodkigmhk"],
+  "installedExtensionId": "ndmegdjihnhfmljjoaiimbipfhodnbgf",
+  "disableReasons": [],
+  "captureSmokeTest": "yes",
+  "loginRequired": "no",
+  "startUrl": "https://www.google.ch",
+  "decision": "ready-open-and-continue",
+  "exitCode": 0,
+  "extensionEnabled": "yes",
+  "says": ["the UiPath extension are ready", "I've opened https://www.google.ch and I'm capturing"],
+  "neverSays": ["not installed", "/start next", "Please log in"]
+}

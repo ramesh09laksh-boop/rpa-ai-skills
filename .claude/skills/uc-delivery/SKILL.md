@@ -170,12 +170,10 @@ Before any table, code, rule id or commit — and then the technical detail unde
 ➡ Next: <the next stage, and whether it needs anything from you>
 ```
 
-The demo's reports were accurate and unreadable: they opened with `BC31424`, `SY-USG-016`, `L2b`
-and *"five preflight SKIPs"*. **⏸ carries the action, never the condition** — *"open the Error List
-and tell me if it is empty"*, not *"L3 outstanding"* — and *"nothing"* is written out rather than
+The demo's reports were accurate and unreadable — `BC31424`, `SY-USG-016`, `L2b`, *"five preflight
+SKIPs"*. **⏸ carries the action, never the condition**, and *"nothing"* is written out rather than
 left blank. Rewriting one demo report this way is what exposed *"L3 pending — Studio not
-installed"* as false: Studio was running, and the stage was waiting for a person to read a panel.
-Rules, the four traps and a worked before/after: `references/reporting.md`.
+installed"* as false. Rules, the four traps and a worked before/after: `references/reporting.md`.
 
 | # | Stage | Load | Gate |
 |---|---|---|---|
@@ -204,34 +202,39 @@ and treat `project-folder-not-renamed` (error) or `folder-name-mismatch` (warnin
 before the first capture in 4–5.** Both UI Automation packages have to be at the estate's capture
 version or `uip rpa uia` lists zero subcommands, which reads as a broken CLI and costs an
 afternoon. The `project-scaffolding` skill, `scripts/set-capture-pin.ps1` / `.sh` does it: run it
-**without asking** — it edits only the project's own `project.json` — then commit that change on
-its own, saying why. It refuses on a project that captures nothing, such as a Dispatcher, and that
-must stay true. The rule itself — which projects, which version, why both packages — is the `web`
-skill, *The capture pin*; `preflight` still only reports it and still changes nothing.
+**without asking** — it edits only the project's own `project.json` — then commit that on its own,
+saying why. It refuses on a project that captures nothing, such as a Dispatcher. The rule itself —
+which projects, which version, why both packages — is the `web` skill, *The capture pin*;
+`preflight` still only reports it and still changes nothing.
 
-**Run it with `-AutoRestore`, because a pin without a restore is not in effect** — the packages
-are only *installed* by `uip rpa restore`, so the edit alone leaves `uip rpa uia` listing zero
-subcommands: applied-looking and doing nothing. `-AutoRestore` narrows the ask-first question to
-the case that actually authenticates. It runs **without asking** when every dependency is already
-in the local NuGet cache or when no Orchestrator feed is configured; it **stops** when the token is
-expired, since a restore you are not signed in for fails as *"the package is not on the feed"* and
-sends people to change a pin; otherwise it asks **once per project**, as a standing consent
-recorded in `Progress.md` and scoped to **package restores for this project only** — never
-`uip login`, publishing, jobs or any Orchestrator change, and say so each time it is used. After
-any restore it re-runs the smoke test and reports *"Capture is ready"* or why not. The defined
-exception and the exact question: the `security` skill, `references/orchestrator-assets.md`.
+**Run it with `-AutoRestore`, because a pin without a restore is not in effect** — the packages are
+only *installed* by `uip rpa restore`, so the edit alone leaves capture broken while looking fixed.
+`-AutoRestore` narrows the ask-first question to the case that actually authenticates: it runs
+unasked when nothing needs a feed, **stops** when the token is expired, and otherwise asks **once
+per project** for a standing consent scoped to **package restores for this project only**. Then it
+re-runs the smoke test and says *"Capture is ready"* or why not. The defined exception, the exact
+question and the six cases: the `security` skill, `references/orchestrator-assets.md`.
 
 **Stages 4 and 5 are one loop, not two stages.** Per workflow: place and name → capture → link →
 **re-run `validate-project`** → author → run once → pack → ledger row → commit → next workflow.
 Capturing every screen first and authoring afterwards is what let a project with a live session
 ship `TODO_SELECTOR` placeholders and no capture at all. In LIVE mode a whole workflow is never
-deferred to `TODO_SELECTOR`; only an individual target that fails the registration gate is, with
-the reason recorded. Ledger template and column meanings: the `standards` skill,
-`references/leaf-ledger.md`.
+deferred to `TODO_SELECTOR`; only an individual target that fails the registration gate is, with the
+reason recorded. Ledger: the `standards` skill, `references/leaf-ledger.md`.
 
-**No live session is a pause, never a quiet downgrade to OFFLINE.** Reaching the capture step
-with nothing on screen means **stop and say what to do**, in words that assume no background:
-start Studio and open this project (`uip rpa studio start` — the capture tool lists no
+**For a browser target, check before you pause — and for a page that needs no login, do not pause
+at all.** Stage 4–5 starts by running `check-browser-ready.ps1` (the `project-scaffolding` skill),
+which finds the browser, reads the UiPath extension and native host out of the installed manifest,
+and **decides**: ready with no login needed → **open the URL and carry on**, in one line; a login
+needed → open the page and pause **once**; extension missing → pause with instructions, re-check on
+`/start next`; browser not found → **ask for the path**, never *"not installed"*. A real run
+stopped with *"stage 4–5 needs a live Chrome session"* on a PC where Chrome and the extension were
+installed and the target needed no login. Decision table and the four rules — including **never
+close or kill an existing browser** — are the `web` skill, *Before capture*.
+
+**Otherwise, no live session is a pause, never a quiet downgrade to OFFLINE.** Reaching the
+capture step with nothing on screen means **stop and say what to do**, in words that assume no
+background: start Studio and open this project (`uip rpa studio start` — the capture tool lists no
 subcommands without it), open the application and log in with the **robot's** account, then
 *"type `/start next` when ready"*. Report the preflight capture smoke test in plain words too,
 not as a raw `FAIL` / `SKIP` line. OFFLINE is used **only** when the person explicitly chooses
@@ -418,40 +421,18 @@ not consent, and on a bank tenant it is not recoverable either. `preflight -Fold
 
 ### The official `uipath-rpa` skill
 
-Every `uip rpa` invocation asks for it, and this estate's skills now route CLI mechanics there
-on purpose — the `web` skill deliberately carries no `uia` command table. `preflight` reports
-whether it is installed for this agent, and warns when a copy's `targetCli` does not match the
-installed host.
-
-**If it is missing: ask once, then install it.** Installing software is on the ask-first list.
-
-```bash
-npx skills add https://github.com/uipath/skills --skill uipath-rpa --agent <id> -y
-```
-
-Confirm `<id>` with `npx skills add --help` — `claude-code`, `github-copilot`, `codex`,
-`opencode`, or `'*'`; **`copilot` is not valid**. `uip skills install` is the alternative and
-keeps itself updated. Record which route was used and the version it landed, in
-`Documentation/Progress.md`.
+**Load it for CLI mechanics** — verb names, flags, activity authoring. It ships with the tool and
+is co-versioned with it, which is exactly what this repo cannot promise about command names; this
+estate's skills route CLI mechanics there on purpose, and the `web` skill deliberately carries no
+`uia` command table. **This repo still wins** on project creation, the estate's conventions,
+Finnova/Avaloq UI automation, REFramework structure, testing, naming and security; when the two
+disagree, follow the estate and note the conflict in `Progress.md`. **If it is missing: ask once,
+then install it** — installing software is on the ask-first list. The install command, the agent
+ids, where each route lands, and the `targetCli` co-version trap `preflight` warns about:
+`references/official-uipath-skills.md`.
 
 Stop and ask before any action that touches data outside TST throwaway data, needs a credential
 you were not given, or authenticates to the tenant.
-
-## Working alongside the official UiPath skills
-
-**The CLI tells you to load the official `uipath-rpa` skill, and it means it** — every `uip rpa`
-invocation prints that its `SKILL.md` is the canonical reference and that direct CLI use bypasses
-authoring rules. So **load `uipath-rpa` for CLI mechanics**: verb names, flags, activity
-authoring, what a command actually does. It ships with the tool and is updated with it, which is
-exactly what this repo cannot promise about command names. Teams install the rest of UiPath's set
-too (`npx skills add UiPath/skills --list`); both sets load.
-
-**Precedence:** this repo wins for project creation, the estate's conventions, Finnova/Avaloq UI
-automation, REFramework structure, testing, naming and security — where a workflow goes, the
-`_System` contract, credentials and assets, what must never be logged or committed. The official
-skills own generic activity authoring, the CLI surface and Orchestrator operations. When the two
-disagree, **follow the estate and note the conflict in `Progress.md`** so it is settled rather than
-re-decided per project.
 
 ## CLI rules that are not negotiable
 
@@ -487,6 +468,8 @@ Full map, keyed by tool and version: the `project-scaffolding` skill,
   they exist to stop, and a worked before/after from the demo run
 - `references/reading-preflight.md` — the four preflight states, why `SKIP` is not `OK`, and the
   three lines that look like a missing product and are not
+- `references/official-uipath-skills.md` — loading `uipath-rpa`, the precedence rule, where each
+  install route lands, and the `targetCli` co-version trap
 
 ## Related skills
 

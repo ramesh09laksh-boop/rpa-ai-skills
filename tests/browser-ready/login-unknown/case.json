@@ -1,0 +1,15 @@
+{
+  "what": "Everything ready, but the SDD does not say whether the start page needs a login. Ask that ONE question - do not assume either way.",
+  "browserInstalled": true,
+  "nativeHost": true,
+  "allowedIds": ["ndmegdjihnhfmljjoaiimbipfhodnbgf","panimgephjhgjkfloepibbdmodkigmhk"],
+  "installedExtensionId": "ndmegdjihnhfmljjoaiimbipfhodnbgf",
+  "disableReasons": [],
+  "captureSmokeTest": "yes",
+  "loginRequired": "unknown",
+  "startUrl": "https://portal.example.internal",
+  "decision": "need-the-login-answer",
+  "exitCode": 1,
+  "says": ["does https://portal.example.internal need a login?", "I can open it and carry on without stopping"],
+  "neverSays": ["not installed", "Please log in"]
+}

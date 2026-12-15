@@ -1,0 +1,14 @@
+{
+  "what": "No browser. Ask for the path or which browser the robot uses - never say it is not installed.",
+  "browserInstalled": false,
+  "nativeHost": true,
+  "allowedIds": ["ndmegdjihnhfmljjoaiimbipfhodnbgf","panimgephjhgjkfloepibbdmodkigmhk"],
+  "installedExtensionId": "",
+  "captureSmokeTest": "yes",
+  "loginRequired": "no",
+  "startUrl": "https://www.google.ch",
+  "decision": "browser-not-found",
+  "exitCode": 1,
+  "says": ["I could not find Google Chrome on this PC", "Which browser will the robot use, and where is it installed?", "Nothing is broken"],
+  "neverSays": ["not installed on", "is not installed", "I'm capturing"]
+}

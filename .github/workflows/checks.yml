@@ -103,6 +103,25 @@ jobs:
         run: |
           ./tests/run-tool-discovery.ps1
 
+  browser-ready:
+    name: the browser check pauses only when a person is really needed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # A real run stopped after stage 3 with "stage 4-5 needs a live Chrome session on your
+      # machine" on a PC where Chrome AND the UiPath extension were installed and the target
+      # needed no login. The pause cost a whole stage and nothing required a person. So these
+      # cases assert the DECISION and the SENTENCE: a readiness report that gets every check
+      # right and still hands back to the person is the exact defect.
+      #
+      # No browser is launched anywhere in this job - -OpenUrl is never passed, and the suite
+      # asserts per case that nothing was opened.
+      - name: Ready with no login -> open and continue; everything else -> the right pause
+        shell: pwsh
+        run: |
+          ./tests/run-browser-ready.ps1
+
   commands:
     name: slash commands are generated, not hand-edited
     runs-on: ubuntu-latest

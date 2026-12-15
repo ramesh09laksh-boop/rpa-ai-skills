@@ -1,0 +1,14 @@
+{
+  "what": "Chrome is there and the native host is registered, but no allowed extension id is in the profile. Pause with instructions; do not change the browser.",
+  "browserInstalled": true,
+  "nativeHost": true,
+  "allowedIds": ["ndmegdjihnhfmljjoaiimbipfhodnbgf","panimgephjhgjkfloepibbdmodkigmhk"],
+  "installedExtensionId": "",
+  "captureSmokeTest": "yes",
+  "loginRequired": "no",
+  "startUrl": "https://www.google.ch",
+  "decision": "extension-missing-or-disabled",
+  "exitCode": 1,
+  "says": ["the UiPath browser extension is not ready for your profile", "Setup Extensions", "/start next", "I will not change your browser settings myself"],
+  "neverSays": ["not installed", "I'm capturing"]
+}
