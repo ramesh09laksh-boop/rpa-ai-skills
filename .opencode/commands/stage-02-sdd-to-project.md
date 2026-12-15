@@ -29,5 +29,11 @@ put it in all three places in **one commit, before anything is built on top**: t
 Report `project-folder-not-renamed`, `folder-name-mismatch` and `template-default-left` from the
 checker as **blocking**. A half-instantiated project must not pass for a finished one.
 
+**If the SDD names an application to drive and this is a Performer, fix the capture pin now and
+do not ask first** — it edits only the project's own `project.json`. Commit it on its own, saying
+why. Ask the single yes/no question before the restore that makes it take effect, because that
+signs in to the package feed. `uc-delivery` and the `web` skill own the rule and which projects
+it applies to; do not re-decide either here.
+
 Update `Documentation/Progress.md` when the stage closes, with the level reached and the command
 that proved it.

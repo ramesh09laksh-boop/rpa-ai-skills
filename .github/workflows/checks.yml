@@ -62,6 +62,24 @@ jobs:
         run: |
           ./tests/run-fixtures.ps1
 
+  capture-pin:
+    name: set-capture-pin pins the right projects, and only those
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The fix has a silent failure mode: pinning a project that captures nothing adds a
+      # dependency it never loads, and nothing downstream complains. So both directions are
+      # asserted - a Performer must come out with both UIAutomation packages at the capture
+      # version, a Dispatcher must come out byte-identical.
+      #
+      # No -Restore anywhere in this job: that would run `uip rpa restore`, which signs in to an
+      # Orchestrator-hosted feed. CI authenticates to nothing.
+      - name: Performer gets both packages pinned, Dispatcher is untouched
+        shell: pwsh
+        run: |
+          ./tests/run-capture-pin.ps1
+
   commands:
     name: slash commands are generated, not hand-edited
     runs-on: ubuntu-latest

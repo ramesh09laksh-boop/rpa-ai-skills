@@ -32,6 +32,17 @@ Swisscom libraries actually restore from your feed, and a capture smoke test. Pa
 if you invoke the `.ps1` directly — a slow or prompting PowerShell profile makes it look like it
 has hung.
 
+**Preflight reports the capture pin; `scripts/set-capture-pin.ps1` / `.sh` fixes it.** The split
+is deliberate — preflight changes nothing, and other documents rely on that. The fix sets both
+`UiPath.UIAutomation.*` entries, adds the CLI package when it is missing, touches nothing else
+in `project.json` (not the Swisscom pins, not `mustRestoreAllDependencies`), and **refuses on a
+project that captures nothing**, such as a Dispatcher. Run it on a Performer that will capture,
+at scaffold time and again before the first capture; it is idempotent, and the `project.json`
+edit needs no permission because it touches only the project's own files. `-Restore` /
+`--restore` additionally restores and re-runs the capture smoke test — **that** signs in to an
+Orchestrator-hosted feed, so passing the switch is the asking. The rule it enforces, and which
+projects it applies to, is the `web` skill, *The capture pin*.
+
 **Two checks reach the tenant, and both are opt-in** — see `AGENTS.md`, *Ask before anything
 that authenticates to, or changes, Orchestrator*:
 
