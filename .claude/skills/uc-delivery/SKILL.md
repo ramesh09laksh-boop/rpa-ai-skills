@@ -31,42 +31,37 @@ cat Documentation/Progress.md        # exists -> resume from "next"; absent -> n
 
 ### Read the preflight result properly — `SKIP` is not `OK`
 
-Preflight prints four states, and the one that gets misread is `SKIP`:
+`OK` checked and passed · `FAIL` checked and failed, blocking · `WARN` a problem you may proceed
+past knowingly · **`SKIP` not checked at all — nothing is known either way.**
 
-| | Means |
-|---|---|
-| `OK` | checked, and it passed |
-| `FAIL` | checked, and it failed — blocking, with the fix on the next line |
-| `WARN` | checked, and it is a problem you may proceed past knowingly |
-| **`SKIP`** | **not checked at all.** Nothing is known about it either way |
+**A `SKIP` is an open item a person has to verify, and "0 blocking" does not mean the environment
+is good** — it means nothing blocking was found *among the checks that ran*. The robot-side
+prerequisites can never be checked from a developer machine, so they always `SKIP`. List each one
+back as something to confirm, name who can confirm it, and say you are proceeding unverified;
+never report a preflight with SKIPs as "environment ready", and never report the *count*.
 
-**A `SKIP` is an open item that a person has to verify.** It is not a pass, and
-"0 blocking" in the summary does **not** mean the environment is good — it means nothing
-blocking was *found among the checks that ran*.
-
-This matters most for the robot-side prerequisites, which **cannot** be checked from a developer
-machine and therefore always `SKIP`: whether the robot version supports the package pins,
-whether the robot's own package sources reach both the UiPath packages and the Swisscom
-libraries, whether it is an unattended robot with an interactive Windows session, whether the
-browser extension is installed for the **service account's** profile, and whether the
-application is reachable from the **robot machine**. Every one of those has failed a real run
-somewhere, and each fails confusingly — usually as a selector timeout rather than a clear
-message.
-
-So: **list every `SKIP` back to the user as something they must confirm**, name who can confirm
-it (usually whoever owns the robot or the Orchestrator folder), and say that you are proceeding
-with it unverified. Do not report a preflight with SKIPs as "environment ready". Detail: the
-`standards` skill, `references/end-to-end-run.md` Part 1.
+Two further lines that look like absences and are not — a `WARN` that Studio or UiRobot was **not
+found** is a statement about the search, so **ask for the path** rather than saying it is not
+installed; and `OK UiPath Studio` with `WARN Studio instance` means *"installed, not open with this
+project"*, which has a one-line fix. Full table: `references/reading-preflight.md`.
 
 ### Before we start — collect what the run will need, once
 
-On a new project, or one with no `Progress.md`, **ask for everything the run needs up front, in
-plain language, before the first command**: the process document, whether the application can be
-open on this PC for the capture step, whether a test-data workbook exists, and whether this PC
-will be connected to Orchestrator TST at stage 7b. One question per message; skip anything the
-SDD or `Progress.md` already answers; record the answers in `Progress.md` so a resumed session
-does not re-ask. Then print one screen saying what will happen and where it will pause, and
-start — the checklist **was** the asking.
+**Item 0 is settled by the machine, not by a question: is UiPath Studio on this PC?** Run
+discovery first and record what it found. Nothing from stage 2 onwards reaches **L3** without
+Studio, so it comes before the process document — and *"not found"* is never reported as *"not
+installed"*: ask for the path only once discovery has failed, and ask for a **path**, not a
+yes/no.
+
+Then, on a new project or one with no `Progress.md`, **ask for everything else the run needs up
+front, in plain language, before the first command**: the process document, whether the application
+can be open on this PC for the capture step and whether its start page needs a login, whether a
+test-data workbook exists, **whether packages may be downloaded from the company package server
+when one is missing** (asked once, for this project only), and whether this PC will be connected
+to Orchestrator TST at stage 7b. One question per message; skip anything the SDD or `Progress.md`
+already answers; record the answers in `Progress.md` so a resumed session does not re-ask. Then
+print one screen saying what will happen and where it will pause, and start — the checklist
+**was** the asking.
 
 Exact wording, the `Progress.md` block, the summary screen, and how to say the evidence ladder in
 words a non-specialist can act on: `references/before-we-start.md`.
@@ -164,6 +159,23 @@ back to the user. The rungs are not renamed; each one says what it means:
 And state plainly, the first time a run is reported: **`UiRobot execute` exits with code 0 even
 when a transaction failed.** The result comes from the execution log and the acceptance table,
 never from the exit code.
+
+### Every stage report opens with three plain lines
+
+Before any table, code, rule id or commit — and then the technical detail underneath, unabridged:
+
+```
+✅ Done: <what, in plain words>
+⏸ Waiting on you: <the exact action, or "nothing">
+➡ Next: <the next stage, and whether it needs anything from you>
+```
+
+The demo's reports were accurate and unreadable: they opened with `BC31424`, `SY-USG-016`, `L2b`
+and *"five preflight SKIPs"*. **⏸ carries the action, never the condition** — *"open the Error List
+and tell me if it is empty"*, not *"L3 outstanding"* — and *"nothing"* is written out rather than
+left blank. Rewriting one demo report this way is what exposed *"L3 pending — Studio not
+installed"* as false: Studio was running, and the stage was waiting for a person to read a panel.
+Rules, the four traps and a worked before/after: `references/reporting.md`.
 
 | # | Stage | Load | Gate |
 |---|---|---|---|
@@ -415,30 +427,19 @@ you were not given, or authenticates to the tenant.
 
 ## Working alongside the official UiPath skills
 
-**The CLI tells you to load the official `uipath-rpa` skill, and it means it.** Every
-`uip rpa` invocation prints:
+**The CLI tells you to load the official `uipath-rpa` skill, and it means it** — every `uip rpa`
+invocation prints that its `SKILL.md` is the canonical reference and that direct CLI use bypasses
+authoring rules. So **load `uipath-rpa` for CLI mechanics**: verb names, flags, activity
+authoring, what a command actually does. It ships with the tool and is updated with it, which is
+exactly what this repo cannot promise about command names. Teams install the rest of UiPath's set
+too (`npx skills add UiPath/skills --list`); both sets load.
 
-> *Before using this tool, make sure you have loaded the **uipath-rpa** skill and read its
-> documentation. `uipath-rpa/SKILL.md` is the canonical reference. Direct CLI use without
-> loading the skill bypasses authoring rules that catch errors early.*
-
-So: **load `uipath-rpa` for CLI mechanics** — verb names, flags, activity authoring, what a
-command actually does. It ships with the tool and is updated with it, which is exactly what this
-repo cannot promise about command names.
-
-**This estate's rules win on structure, naming and security** — where a workflow goes, how it is
-named, the `_System` contract, credentials and assets, what must never be logged or committed.
-Those are not UiPath's to decide.
-
-Teams install the rest of UiPath's set too (`npx skills add UiPath/skills --list`). Both sets
-load.
-
-**Precedence:** this repo's skills win for project creation, the estate's conventions,
-Finnova/Avaloq UI automation, REFramework structure and testing. The official skills own generic
-activity authoring, the CLI surface and Orchestrator operations.
-
-When the two disagree, **follow the estate and note the conflict in `Progress.md`** so it can be
-settled rather than re-decided per project.
+**Precedence:** this repo wins for project creation, the estate's conventions, Finnova/Avaloq UI
+automation, REFramework structure, testing, naming and security — where a workflow goes, the
+`_System` contract, credentials and assets, what must never be logged or committed. The official
+skills own generic activity authoring, the CLI surface and Orchestrator operations. When the two
+disagree, **follow the estate and note the conflict in `Progress.md`** so it is settled rather than
+re-decided per project.
 
 ## CLI rules that are not negotiable
 
@@ -455,24 +456,25 @@ settled rather than re-decided per project.
   your sources. Run it bare only on a clean, committed tree, never as a side effect.
 - ~~**`run` likely needs a Studio instance with the project open — UNVERIFIED.**~~ **Tested, and
   it does not.** 2026-11-06, rpa-tool 1.204.2, on a machine with **no Studio and no `UiRobot.exe`
-  installed** — only the Helm backend the CLI ships with
-  (`%LOCALAPPDATA%\UiPath\Helm\<ver>-win32-x64`). `uip rpa run --project-dir <dir> --file-path
-  "Tests\<file>.xaml"` against a project **nothing had open** printed *"Validating … Building for
-  execution… Starting execution…"*, executed, and returned the workflow's output arguments as
-  JSON. `rpa instances list` then showed an instance bound to that directory — the command
-  provisions its own, which is why the help text's *"matching running Studio instances"* reads as
-  a prerequisite and is not one. It is a **sources** run as your own interactive account, so
-  **L3 at most** — never quoted as L4-local. A failed `run` is therefore not explained by
-  "needs Studio"; give the command and its error.
+  installed**: `uip rpa run` executed against a project nothing had open, because it **provisions
+  its own** Helm backend — which is also why `rpa instances list` can report a "Studio" that is not
+  on screen. It is a **sources** run as your own interactive account, so **L3 at most**, never
+  L4-local. A failed `run` is therefore not explained by "needs Studio"; give the command and its
+  error. Detail: the `project-scaffolding` skill, `references/cli-command-map.md`.
 
 Full map, keyed by tool and version: the `project-scaffolding` skill,
 `references/cli-command-map.md`.
 
 ## References
 
-- `references/before-we-start.md` — the four things to ask a new project's owner, once, in plain
-  language, before the first command; where to record them; the one-screen plan to print; and how
-  to say the evidence ladder so a non-specialist can act on it
+- `references/before-we-start.md` — item 0 (**is Studio on this PC — discovered, not asked**) and
+  the things to ask a new project's owner once, in plain language, before the first command; where
+  to record them; the one-screen plan to print; and how to say the evidence ladder so a
+  non-specialist can act on it
+- `references/reporting.md` — the three plain lines every stage report opens with, the four traps
+  they exist to stop, and a worked before/after from the demo run
+- `references/reading-preflight.md` — the four preflight states, why `SKIP` is not `OK`, and the
+  three lines that look like a missing product and are not
 
 ## Related skills
 

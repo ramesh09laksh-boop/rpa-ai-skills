@@ -40,6 +40,31 @@ happened: both reported success while Studio showed
 - if restore failed: the unresolved package name and version
 - if nothing is wrong, just: *"Error List empty, N warnings"* and the warning text
 
+### Say which of the two things is actually blocking L3
+
+L3 is **a person looking at a panel**. There are only two reasons it is not met, and they get
+confused for each other:
+
+| | Say |
+|---|---|
+| **Waiting for you to look** — Studio is on this PC and the project is there | *"I have reached L2 … The last check is one only you can do: open the project in Studio and tell me whether the Error List is empty. Here is exactly where to click."* L3 is **outstanding, not blocked** |
+| **Studio could not be found** | *"Studio not found. Checked: …"* — and then **ask for the path**. See the `uc-delivery` skill, `references/before-we-start.md`, item 0 |
+
+**Never report the first as the second.** On the demo run, a fixed-path check missed a real
+install, the stage reported *"Studio is not installed"*, and two stages stopped — when Studio was
+open on screen and the only outstanding thing was a person reading a panel. Before saying anything
+about Studio's absence, run discovery: the `project-scaffolding` skill,
+`references/finding-uipath-tools.md`.
+
+And when Studio **is** found but has no instance with the project open, that is a third state with
+its own one-line fix (`uip rpa studio start`, then open the project) — not an L3 failure and not an
+absence. Note that `uip rpa instances list` reporting an instance does not prove Studio is on
+screen: it lists the CLI's own headless `UiPath.Studio.Helm.exe` too.
+
+**Record the person's answer.** *"Error List empty, 3 warnings — confirmed by \<name\> on
+\<date\>"* in `Documentation/Progress.md`. An L3 that nobody is recorded as having looked at is a
+bare PASS, which is what the evidence ladder exists to stop.
+
 ---
 
 ## Checkpoint 2 — run `Main.xaml` on TST (L3 evidence)
