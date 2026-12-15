@@ -201,7 +201,7 @@ Get-ChildItem tests -Recurse -File -Force | ForEach-Object { git check-ignore $_
 
 1. Write the rule in `validate-project.ps1`.
 2. Create `tests/fixtures/<rule>/bad/` and `good/`, plus `notes.md`.
-3. Run the suite (35 rules, 77 assertions as of the `card-instance-unbound` addition). **A new rule with no fixture
+3. Run the suite (36 rules, 81 assertions as of the `invoke-argument-unbound` addition). **A new rule with no fixture
    directory fails the run** — the coverage check
    compares the rule ids it can find in the checker against the fixture directories, both ways.
    That is the half that makes the suite hard to cheat: without it, adding a rule and no fixture
@@ -212,7 +212,7 @@ faking the fixture.
 
 ## Coverage, and what is honestly not covered
 
-35 rules, 35 fixture directories, 77 assertions. Three things inside existing rules are **not**
+36 rules, 36 fixture directories, 81 assertions. Four things inside existing rules are **not**
 exercised, and are recorded here rather than implied:
 
 - **`object-repository-not-shared`, the git-ignored branch.** The rule has two halves: `.objects/`
@@ -230,6 +230,13 @@ exercised, and are recorded here rather than implied:
   and nesting cards is its own anti-pattern, so this is recorded rather than engineered around.
   The property-element branch and the two-cards-in-one-file case **are** now covered
   (`bad-property-element-null`, `bad-second-card-unbound`, `good-property-element`).
+- **`invoke-argument-unbound`, the argument-default carve-out.** The rule skips an `in_`/`io_`
+  argument for which the callee records a default, because omitting a defaulted argument at the
+  call site is deliberate. Neither form of default — a `this:<Class>.<arg>="…"` attribute on the
+  root element, or an `<x:Property.Attributes>` block — is fixtured, because **no XAML this repo
+  ships carries an argument default**, so there is nothing to copy from and a hand-written guess
+  would assert the guess rather than Studio's output. The rule is a warning, so being wrong here
+  is a readable nuisance rather than a failed build. `invoke-argument-unbound/notes.md`.
 
 Several rules also cover more trigger shapes than their fixture exercises —
 `template-default-left` alone covers the `[UC-SPECIFIC — replace]` marker, the

@@ -256,8 +256,9 @@ is only a `Log Message` and a `Throw`. So the stage creates a **signature-only s
 the full `_System` contract in `x:Members`, body of a `Log Message` (Error) **and a `Throw`**.
 Stage 5 replaces the body and keeps the signature. The `Throw` is load-bearing — a
 `Log Message`-only stub runs green and does nothing — and it costs you the checker:
-`leaf-body-stub` does **not** report a throwing stub, so the stage 3 report counts the stubs and
-`Documentation/Leaf_Ledger.md` carries *body real* = `no`. Detail and the verification table: the
+`leaf-body-stub` **now reports a throwing stub** — it did not until v0.2.7, and a demo shipped six
+of them with the checker silent — so the stage 3 report's stub count, the ledger's *body real*
+column and the checker must **agree**. Detail and the verification table: the
 `standards` skill, `references/wiring-the-framework.md` → *Wiring before the leaf workflows
 exist*.
 

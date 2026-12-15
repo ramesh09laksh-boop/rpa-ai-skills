@@ -183,33 +183,44 @@ Authoring a leaf **replaces its body**. The `x:Members` block stays, and so does
 wiring first is cheaper than wiring last. If authoring shows the signature was wrong, change it
 deliberately, in one commit, and let the build enumerate the call sites.
 
-### What does *not* catch a throwing stub — read this before relying on the checker
+### The checker counts a throwing stub now — it did not until v0.2.7
 
-**`validate-project`'s `leaf-body-stub` rule does not fire on this shape.** The rule is
-deliberately narrow — *one* substantive activity silences it — and `Throw` counts as substantive.
-Verified 2026-11-06: the same leaf reported `leaf-body-stub` with a `Log Message`-only body, and
-reported **nothing** once a `Throw` was added beside it.
+**`leaf-body-stub` reports this shape.** It did not between v0.2.4 and v0.2.6, and the history is
+worth keeping, because the reasoning for the `Throw` is unchanged and only the conclusion moved.
 
-That is a known blind spot, not a reason to drop the `Throw`. The trade is deliberate:
+Verified 2026-11-06: the rule is deliberately narrow — *one* substantive activity silences it — and
+`Throw` is substantive, so the same leaf fired the rule with a `Log Message`-only body and fired
+**nothing** once a `Throw` was added beside it. That was recorded as a **deliberate decision**:
+the `Throw` stays regardless, because the trade is not close —
 
 | | `Log Message` only | `Log Message` + `Throw` |
 |---|---|---|
-| `leaf-body-stub` reports it | yes | **no** |
 | A run over it | goes **green**, does nothing | **fails loudly** |
 
-The second row is the one that reaches production, so the `Throw` stays. What it costs is that
-**the checker cannot count your stubs** — so two things must, and neither is optional:
+— and only the first of those reaches production. So the checker would stay silent, and
+`Documentation/Leaf_Ledger.md`'s *body real* column plus the stage 3 report's named stub count
+would be the record instead.
 
-- **`Documentation/Leaf_Ledger.md`** — *body real* reads `no` for every stub
-  (`references/leaf-ledger.md`).
-- **The stage 3 report** — it says how many signature-only stubs it created and names them. See
-  *Report format* below.
+**That compensating control failed in practice.** A demo project shipped **six** throwing stubs
+and the checker reported 0 warnings on them, with both records supposedly covering it. Two
+hand-maintained records are not a substitute for a check — which is the premise of every rule in
+the checker.
 
-None of this makes a stub shippable. At stage 8, `--uat-readiness` / `-UatReadiness` promotes
-`leaf-body-stub` to an **error** — and for a throwing stub the ledger row is what fails the gate
-instead. Do not suppress the rule, and do not park stubs under `Mock*/` or rename them `Mock-*`
-to borrow the declared-mock carve-out: that turns honest work in progress into a silent shipping
-defect (`tests/fixtures/leaf-body-stub/notes.md`).
+So the rule now recognises the **shape**: a body of nothing but logging and/or throwing is a stub.
+`Throw` remains substantive everywhere else, so a leaf with real work that *also* throws — this
+estate's `BusinessRuleException` pattern — is untouched. Both directions are fixtured
+(`bad-throwing-stub`, `good-real-work-that-throws`), because a fix indistinguishable from "`Throw`
+is no longer substantive" would fire on correct error handling in every leaf in the estate.
+
+**The `Throw` still stays, and the two records are still required.** The finding is a *warning*,
+it says so in its own text — *"that is the correct stage 3 shape and it is expected mid-build"* —
+and at stage 8 `--uat-readiness` / `-UatReadiness` promotes it to an **error**, which is where a
+stub stops being work in progress. What has changed is that the stage 3 report and the ledger are
+now **corroborated** rather than trusted alone.
+
+Do not suppress the rule, and do not park stubs under `Mock*/` or rename them `Mock-*` to borrow
+the declared-mock carve-out: that turns honest work in progress into a silent shipping defect
+(`tests/fixtures/leaf-body-stub/notes.md`).
 
 ## Wire in this order
 
@@ -574,10 +585,15 @@ throwing stub*).
 - [ ] Every leaf the Framework dispatches to **exists**, with the full `_System` signature. A
       stub body is a `Log Message` **and a `Throw`**, never a `Log Message` alone
 - [ ] Every stub is counted in the stage 3 report **and** carries *body real* = `no` in
-      `Documentation/Leaf_Ledger.md`. `leaf-body-stub` does not see a throwing stub, so these are
-      the only records of it
-- [ ] No `leaf-body-stub` finding on a workflow the Framework dispatches to. A wired Framework
-      over stub bodies is a skeleton, not a process
+      `Documentation/Leaf_Ledger.md`. `leaf-body-stub` now reports a throwing stub too, so the
+      three records must **agree** — a count that disagrees with the checker is the signal
+- [ ] Every `leaf-body-stub` finding at this stage is a **stub you created and counted**. One on a
+      workflow you thought was authored is the finding that matters. A wired Framework over stub
+      bodies is a skeleton, not a process
+- [ ] No `invoke-argument-unbound` finding. Stage 3 writes the call sites, so this is the stage
+      that introduces them: a callee argument the call does not bind leaves the callee running on
+      `Nothing`, and `uip rpa build` reports Success — `references/silent-failure-traps.md`,
+      *Invoking a workflow*
 - [ ] **The application instance is threaded**: `<App>-Open` publishes `OutUiElement`, `Main.xaml`
       holds it, every downstream card binds `InUiElement`, and both shutdown workflows close
       **that** instance under an `IsNot Nothing` guard. No `card-instance-unbound` finding

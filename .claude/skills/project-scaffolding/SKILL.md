@@ -320,14 +320,15 @@ as the question is open, and that is a reported finding, not a resting state.
 
    | Rule | Fires when |
    |---|---|
-   | `leaf-body-stub` | an `<App>_System/` or `Logic/` workflow's body contains **no activity that does the step** — only logging, only containers, or nothing at all |
+   | `leaf-body-stub` | an `<App>_System/` or `Logic/` workflow's body contains **no activity that does the step** — only logging, only containers, nothing at all, or **only a log and a `Throw`** (the stage 3 signature-only stub, reported since v0.2.7) |
+   | `invoke-argument-unbound` | an `Invoke Workflow File` does not bind an `in_`/`io_` argument its callee declares. `uip rpa build` reports **Success** — an omitted argument is a *"Missing argument"* warning — and the callee then runs on `Nothing`, so a guard like `If in_Browser IsNot Nothing` silently makes the whole workflow a no-op |
 
    This is the gap the four rules above leave: a file can satisfy every one of them and still be
-   a `Log Message` in a `Sequence`. A Framework correctly wired to workflows like that reads its
-   transactions, dispatches them, marks them Successful, and performs no work — and it passes
-   `validate`, `build`, `analyze`, `pack`, Studio's Error List, and a real Orchestrator job with
-   a non-zero transaction count. The official UiPath UIA docs name the same shape: *"That XAML
-   compiles, validates, runs — and does nothing. It is the most expensive kind of stub."*
+   a `Log Message` in a `Sequence`, or be called without the argument its own guard tests. A
+   Framework wired to either reads its transactions, dispatches them, marks them Successful and
+   performs no work — passing `validate`, `build`, `analyze`, `pack`, Studio's Error List and a
+   real Orchestrator job with a non-zero transaction count. The official UiPath UIA docs name the
+   shape: *"That XAML compiles, validates, runs — and does nothing."*
 
    Deliberately narrow — it fires only when there is **no** substantive activity at all, so a
    workflow with one real activity and ten logs is not reported. Partial work is not its
@@ -345,7 +346,6 @@ as the question is open, and that is a reported finding, not a resting state.
    The one real finding is `Bottomline_System/Bottomline_Logout.xaml`: a logout whose body is a
    `Comment` and a `Log Message`. The six mock findings were the kind of noise that gets a rule
    blanket-suppressed — and that suppression would have hidden the true positive next to them.
-
    The `unresolved-mock` jump is the other half: that project has **22** workflows under
    `Mock_System/` and **not one** carries the `[MOCK]` string, so the marker-only rule was blind
    to the whole layer and `mocking.md`'s *"a mocked run reaches L3 at most"* cap applied to
