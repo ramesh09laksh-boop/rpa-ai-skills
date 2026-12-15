@@ -19,6 +19,27 @@ The symptoms are written as they actually present, which is usually **not** as t
 | `uip rpa run` fails | **Not a missing Studio** — tested 2026-11-06 on 1.204.2 with no Studio installed, `run` provisioned its own backend and executed. Look for an unsurfaced compile error instead: clear **L3** first | the `project-scaffolding` skill, `references/cli-command-map.md` → *Unsolved*, lead 1 |
 | `uip rpa run` → *"The workflow cannot be found"* | **Unsolved.** Leads ranked, test them in order | the `project-scaffolding` skill, `references/cli-command-map.md` → *Unsolved* |
 
+## Warnings that are expected and must not be "fixed"
+
+| Symptom | Cause | Fix / where |
+|---|---|---|
+| **`UiPath.UIAutomation.CLI` is not used** — an analyzer/Studio warning on every capturing project | **Expected. It is true and it does not matter.** The CLI package is what makes `uip rpa uia` work at *capture* time; no activity in the project *references* it, so an unused-package check correctly reports it | **Do NOT remove the package.** Removing it makes `uip rpa uia` list **zero subcommands**, which reads as a broken CLI and costs an afternoon — the exact failure the capture pin exists to prevent. Leave the warning. The `web` skill, *The capture pin* |
+
+That first row is the one worth reading twice: it is a warning whose **recommended action is
+wrong** for this estate. Capture needs `UiPath.UIAutomation.Activities` **and**
+`UiPath.UIAutomation.CLI` at the same version; the second is a build-time tool, so it is
+legitimately unreferenced by any activity and legitimately required. A reviewer who "tidies" it
+away breaks capture on the next screen, and the symptom appears nowhere near the change.
+
+**Can it be suppressed with a reason?** `validate-project.ignore` suppresses **this repo's own**
+rules (the `project-scaffolding` skill, `references/suppressing-a-rule.md`) and this warning is
+not one of them — it comes from the Workflow Analyzer / Studio, whose rule set is governed by the
+tenant policy and the local rule file. **Whether that warning can be suppressed with a documented
+reason is unverified**, and the right place to settle it is alongside the open question of which
+analyzer rule file is canonical (`code-quality.md`; three candidates sit in `../RuleConfigs/`).
+Until then: expect the warning, say in the review report that it is expected, and leave the
+package alone.
+
 ## The analyzer
 
 | Symptom | Cause | Fix / where |
