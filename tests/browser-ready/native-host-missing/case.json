@@ -1,0 +1,15 @@
+{
+  "what": "No native messaging host registered. The extension cannot reach UiPath even if the browser shows it as installed.",
+  "browserInstalled": true,
+  "nativeHost": false,
+  "allowedIds": ["ndmegdjihnhfmljjoaiimbipfhodnbgf","panimgephjhgjkfloepibbdmodkigmhk"],
+  "installedExtensionId": "ndmegdjihnhfmljjoaiimbipfhodnbgf",
+  "disableReasons": [],
+  "captureSmokeTest": "yes",
+  "loginRequired": "no",
+  "startUrl": "https://www.google.ch",
+  "decision": "extension-missing-or-disabled",
+  "exitCode": 1,
+  "says": ["the UiPath browser extension is not ready for your profile"],
+  "neverSays": ["not installed", "I'm capturing"]
+}

@@ -1,0 +1,7 @@
+{
+  "what": "The same Performer, with CRLF line endings - which is what Studio writes on Windows. The CLI package must still be INSERTED.",
+  "role": "Performer",
+  "lineEndings": "crlf",
+  "expect": "changed",
+  "exitCode": 0
+}

@@ -7,6 +7,250 @@ Tag each release (`git tag -a v<x.y> -m ...`) so a project can pin or roll back.
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates are ISO.
 
+## [v0.2.7] — 2026-12-15
+
+**Merged to `main` on 2026-12-15 via PR #9, and tagged `v0.2.7`.** Rebased onto `main` after
+v0.2.6 so the history is linear; CI green on all ten jobs before merge.
+
+**Find the tools wherever they are, and stop reporting things that are present as absent.**
+
+Everything here comes from one real end-to-end run of the demo UC
+(`DEMO-UC00.GoogleSearchHelloWorld`, stages 1–3). That run produced three false blockers, and all
+three share a shape: **a check that did not find something reported that it was not there.**
+*"Studio is not installed"* on a PC where it was running. *"Stage 4–5 needs a live Chrome
+session"* on a PC where Chrome and the UiPath extension were ready and the target needed no login.
+A pin written but never installed, behind a question the person could not answer. Between them
+they cost two stages and a whole capture step.
+
+> **Builds on v0.2.6** (PR #8), below, which is merged to `main` and tagged. This section assumes
+> it — and corrects one of its claims: v0.2.6 recorded that this machine had no Studio, no UiPath
+> Assistant and no `UiRobot.exe`, which came from the very path detection fixed here.
+
+### What was verified how
+
+The distinction matters more than usual this round, because three of the findings below
+**falsified the specification they were written from** — they came from running the code on a real
+machine, not from reasoning about it.
+
+| Verified by a real run on this PC (2026-12-15, Platform 27.0.207-cloud.26361, Chrome 159) | Verified by fixtures only |
+|---|---|
+| Studio **and** UiRobot found, with path, version and source — `...\UiPathPlatform\Studio\27.0.207-cloud.26361\` and `...\Robot\27.0.207-cloud.26361\`, by the known layout and the Robot service respectively | the old `UiPath\Studio\` layout |
+| `uip rpa instances list` reporting the CLI's own `UiPath.Studio.Helm.exe` as an instance | two versions installed side by side, newest winning |
+| the 27.0 robot service being `UiPath RobotJS Service`, with `UiRobot` nowhere in the record | a `D:\Install\...` custom root, via the registry **and** via the environment variable |
+| the registry `UiPath Platform` entry having **no** `InstallLocation`, `UninstallString` or `DisplayIcon` | the exact *"not found. Checked: …"* wording, and that *"not installed"* is never said |
+| Chrome found via registry App Paths; the UiPath native host registered in **WOW6432Node** (Chrome) and **HKCU** (Edge); **16** allowed extension ids; `ndmegdjihnhfmljjoaiimbipfhodnbgf` installed and enabled | the whole browser **decision table** — eight cases |
+| Chrome 159 carrying `disable_reasons` and **no** `state` on every extension | all six restore-decision branches |
+| stage 4–5's decision on this PC: `ready-open-and-continue`, google.ch opened in a new window, **no pause**, no existing window touched | the two `validate-project` rules, both directions |
+| **Capture works on Studio 27.0.207-cloud.26361 with the `[26.10.4]` pin** — real Studio holding the demo project open, `uip rpa uia` listing all eight subcommands. This was the round's main open risk and it is **closed** | |
+| **`leaf-body-stub` reports exactly the six throwing stubs** on the real demo project, where it previously reported 0 | |
+| **`invoke-argument-unbound` calibrated both ways on the real project** — silent as it stands, fires when the defect is reintroduced on `SetTransactionStatus.xaml`, naming the workflow and the argument | |
+| **Studio, UiPath Assistant and `UiRobot.exe` are all installed** on the maintainer's machine, which corrects a v0.2.6 claim made from the broken detection | |
+
+### The capture pin on Studio 27 — the round's main open risk, now closed
+
+**Capture works.** Verified 2026-12-15: real Studio `27.0.207-cloud.26361` holding
+`DEMO-UC00.GoogleSearchHelloWorld` open, both UI Automation packages at `[26.10.4]`, and
+`uip rpa uia --project-dir <dir> --help` listing all eight subcommands (`interact`,
+`object-repository`, `reset`, `selector-intelligence`, `snapshot`, `target-anchorable`,
+`target-app`, `help`). `preflight` reports `OK capture smoke test`.
+
+Preflight's note moved with the evidence: it said *"this pairing is UNPROVEN; if capture fails
+below, suspect it first"* and now names the version the pin **is** verified on. **28.x and later is
+unproven again, and says so** — leaving "unproven" in place after it has been proven would be the
+same class of false claim this release exists to stop.
+
+**The pin itself is unchanged**, and still does not move without a run that proves a new one. Note
+that the three versions are independent and all differing is normal rather than something to tidy:
+Studio `27.0.207`, `studioVersion 26.10.0.0` in `project.json`, UIA at `26.10.4`.
+
+### One correction to the brief this release was written from
+
+The brief describes the demo's `SetTransactionStatus` as invoking Close and Kill **without the
+browser element threaded through**, so that both guards became no-ops. `invoke-argument-unbound`
+reports nothing on that project, and the reason is not a false negative — it is that **no committed
+state of the project has that shape**:
+
+| Demo commit | Callees **declare** `in_BrowserElement` | Caller **binds** it | The rule |
+|---|---|---|---|
+| `c0634a3` *"non-queue GetTransactionData + 0-transaction guard"* | **no** | no | correctly silent — nothing is declared, so nothing is unbound |
+| `15e60d2` *"browser instance threaded end to end"* | yes | **yes** | correctly silent — it is bound |
+| `dc23878` (current) | yes | yes | correctly silent |
+
+So the caller-omits-a-declared-argument state existed, if at all, only inside the working session
+and was never committed; `c0634a3`'s actual state is *"the browser is not threaded anywhere yet"*,
+which is incomplete wiring rather than an unbound argument, and is visible rather than silent.
+
+**The rule is still the right rule** — the shape it catches is real, it is what `uip rpa build`
+passes, and it is calibrated both ways on this project. But the claim *"it would have caught the
+demo defect"* is not supported by the demo's history, so it is not made.
+
+### Added
+
+- **`project-scaffolding/scripts/find-uipath-tools.ps1`** — one shared discovery function for
+  Studio and UiRobot, used by `preflight`, `report-execution-log.ps1` and anything else needing a
+  path. It asks the machine in trust order — the parameter, `UIPATH_STUDIO_PATH` /
+  `UIPATH_ROBOT_PATH`, the project's `AGENTS.md` Environment block, a running process, the Robot
+  service, the registry uninstall entries, `PATH`, then the known layouts newest-version-first —
+  and **reports which source answered**. Dot-sourceable, or standalone with `-Json`.
+
+  It **does not scan drives** (slow on network-mapped and large drives; people here run from
+  `U:\`), picks the **newest** version by numeric comparison while reporting the others, and
+  **never reports "not found" as "not installed"** — the message names every source checked and
+  asks for the path. `references/finding-uipath-tools.md`.
+
+- **A UiRobot check in `preflight`**, which never existed although stage 7b's L4-local run is
+  `UiRobot execute`; and `-StudioPath` / `-RobotPath` on `preflight` and `preflight.sh`. The old
+  fix hint named `--studio-dir`, a parameter this script never had, so the one actionable thing
+  in the message was unusable.
+
+- **`project-scaffolding/scripts/check-browser-ready.ps1`** — browser, UiPath extension, native
+  messaging host, enabled state and capture toolchain, each in plain words, ending in a
+  **decision**: open the URL and carry on, pause once for a login, pause for a missing extension,
+  ask for the browser path, or say the toolchain failed. Opens a **new window**, never reuses or
+  closes an existing one.
+
+- **`validate-project` rule `invoke-argument-unbound`** (warning) — an `Invoke Workflow File` that
+  does not bind an `in_`/`io_` argument its callee declares. `uip rpa build` reports **Success**
+  for that; the callee then runs on `Nothing`, so a guard like `If in_Browser IsNot Nothing`
+  silently turns the whole workflow into a no-op. In the demo that left the browser open on the
+  failure path, with every rung green. `standards`, `references/silent-failure-traps.md` →
+  *Invoking a workflow*.
+
+- **The three plain lines every stage report now opens with** — ✅ Done / ⏸ Waiting on you /
+  ➡ Next — before any table, code or commit, with the technical detail unabridged underneath.
+  `uc-delivery`, `references/reporting.md`, including a worked before/after of a real demo report.
+  Rewriting that report is what exposed *"L3 pending — Studio not installed"* as false.
+
+- **A standing consent for package restores, as a defined and narrow exception** to the ask-first
+  rule — asked once per project in words a person can answer, recorded in `Progress.md`, scoped to
+  **this project's package restores only**. `security`, `references/orchestrator-assets.md`, and
+  reconciled in `AGENTS.md`'s own list.
+
+- **`web`, `references/browser-extension-ids.md`** — the extension ids, the native host names, the
+  registry hives they actually live in, and where every value was read from. **There is no single
+  UiPath extension id**: the installed manifest allows sixteen for Chrome.
+
+- **`project-scaffolding`, `references/web-only-performer.md`** — the rule for a web-only
+  Performer, which has no template. Plus `references/official-uipath-skills.md`,
+  `uc-delivery/references/reading-preflight.md`, and two new test suites.
+
+### Changed
+
+- **`leaf-body-stub` now reports a stub that throws.** v0.2.4 recorded that blind spot as a
+  deliberate decision: the `Throw` stays, so the checker would stay silent and the ledger's
+  *body real* column plus the stage 3 report would be the record instead. **That compensating
+  control failed** — the demo shipped **six** throwing stubs with the checker reporting 0
+  warnings. Two hand-maintained records are not a substitute for a check. The `Throw` is
+  unchanged; the carve-in is on the **shape** (a body of nothing but logging and/or throwing), so
+  a leaf with real work that also throws — this estate's `BusinessRuleException` pattern — stays
+  silent. Both directions fixtured.
+
+- **`set-capture-pin -AutoRestore`** installs the packages instead of only pinning them, and asks
+  only when the restore genuinely authenticates. A cache hit is checked against **every**
+  dependency and against the **post-edit** set, because a restore resolves the whole dependency
+  graph — two of seven packages being cached is not "offline".
+
+- **Stage 4–5 checks the browser before it pauses**, and for a start page the SDD says needs no
+  login, **does not pause at all**. *Does the start page need a login* is now a required row in
+  the SDD outline; that one answer is the difference between a stage that runs and one that waits.
+
+- **`uc-delivery`'s before-we-start checklist leads with Studio, as item 0** — settled by running
+  discovery, not by asking. Only if discovery fails is a question asked, and it asks for the
+  **path** rather than yes/no, because a non-developer can usually find a folder and cannot answer
+  "is it installed".
+
+- **Every literal UiPath install path in the skills is now either discovered or marked as a dated
+  observation.** `end-to-end-run.md`'s commands read `& $UiRobot`, with one line on where that
+  comes from; its three recorded paths (2026-11-04, 2026-11-05, 2026-12-15) are three *different*
+  paths and the first is now an empty directory — which is the evidence that the literal is the
+  wrong thing to copy. `uc-delivery`'s Environment block ships both path rows as *"found by
+  preflight"*.
+
+- **Four rules the demo re-decided per UC, each now stated once:** a web-only Performer has no
+  template and uses the Dispatcher base with two changes; the project is aligned to what
+  `uip rpa init` produced and the templates' pins are a starting point; the
+  *"UiPath.UIAutomation.CLI is not used"* warning is **expected** and removing the package breaks
+  capture; **one transaction type means no `Switch`** — with one type there is nothing to switch
+  on, so the arm gets keyed on an invented column.
+
+### Fixed
+
+- **`preflight` reporting the CLI's own headless Studio as a running Studio.** `uip rpa instances
+  list` lists `UiPath.Studio.Helm.exe` indistinguishably from a real instance, so *"1 running,
+  none with a project open"* sent people looking for a window that did not exist.
+
+- **`$PSBoundParameters` inside a function** describes that function's parameters, so a test seam
+  was silently ignored and a decision ran against the real machine while appearing to use the
+  fixture's. A seam that quietly stops being a seam is worse than no seam.
+
+- **`pwsh -File` binds only the first value of an array parameter** and hands the rest to the next
+  free positional slot — which was `-Version`, producing a pin of
+  `[C:\ProgramData\UiPath\Packages]` and an unparseable `project.json`. Caught by a fixture.
+
+- **`-like` treats a backtick as an escape and `[ ]` as a character class**, so test needles
+  quoting a command or a version pin matched something other than themselves. All suites use
+  `.Contains`.
+
+- **`set-capture-pin` could not add `UiPath.UIAutomation.CLI` to a CRLF `project.json`** — which
+  is what Studio writes on Windows. The insertion anchors ended `[ \t]*$`, and under `(?m)` .NET's
+  `$` matches *before* the `\n` of a CRLF pair, so the `\r` matched neither `[ \t]*` nor `$`: the
+  anchor failed and the script exited *"could not find a place to add UiPath.UIAutomation.CLI"* on
+  an ordinary project. No template ships the CLI package, so **insertion is the normal path**, and
+  it worked only on files that happened to have LF endings.
+
+  Fixed with a lookahead, `[ \t]*(?=\r?$)` — which must match the `\r` *and* must not consume it,
+  since the insert begins with the file's own newline and would otherwise emit a stray carriage
+  return mid-file.
+
+  **Found by accident**, which is the uncomfortable part: the suite had passed for days against
+  those exact fixtures because the working copy held LF, and a rebase re-materialised them as CRLF.
+  Git had been warning *"LF will be replaced by CRLF the next time Git touches it"* on every single
+  commit. So the line ending is now an **explicit fixture input** (`"lineEndings": "crlf"`) rather
+  than whatever git last did, with a dedicated `performer-crlf` case. The runner also no longer
+  **crashes** when the script fails to add the package — a missing dependency under `StrictMode`
+  threw and the suite printed no results at all, detecting the defect and then reporting it as an
+  exception.
+
+- **Dot-sourcing discovery into `preflight` blanked `-ProjectPath`, `-StudioPath` and
+  `-RobotPath`.** `find-uipath-tools.ps1` has its own `param()` block naming those three;
+  dot-sourcing runs it **in the caller's scope**, re-declaring and emptying them. Preflight
+  reported `SKIP project.json checks — no -ProjectPath given` on an invocation that passed
+  `-ProjectPath`: **every project check silently disabled**, and the two new path parameters
+  silently ignored, on the script whose whole job is to not report things falsely. Found by
+  running preflight against the real demo project; `$PSBoundParameters` survives the dot-source
+  and is now the source of truth.
+
+  **Every unit case passed throughout**, because the defect was in the seam rather than on either
+  side of it — so `tests/run-tool-discovery.ps1` gained a **wiring check** that runs the real
+  preflight against a minimal project and asserts the project block ran. Verified non-vacuous by
+  removing the fix (2 assertions fail) and restoring it.
+
+### Known open
+
+- ~~**UI Automation 27.x against the `[26.10.4]` capture pin is unproven.**~~ **Closed** —
+  verified on Studio `27.0.207-cloud.26361`; see *The capture pin on Studio 27* above. **28.x and
+  later is unproven**, preflight says so, and the pin still does not move without a run.
+- **Stage 4–5 has not been run on the demo project beyond the readiness checks.** The capture
+  *toolchain* is proven live and the browser decision is `ready-open-and-continue`, but **no screen
+  has been captured**: `.objects/` is empty and all six leaf bodies are signature-only stubs.
+  Capturing goes through the official `uia-configure-target` flow rather than hand-called CLIs,
+  which is a person-driven authoring loop, not a check.
+- **`templates/REFramework-Performer-Web`** is an open item, not a gap. `AGENTS.md` requires a
+  template's `project.json` to come from a real reference project Studio rewrote, and no web
+  reference project exists; the rule in `references/web-only-performer.md` is the answer today.
+- **The templates' version pins are stale.** Refreshing them needs the reference projects
+  re-opened and the library signatures re-verified at the argument level — a maintainer task with
+  prerequisites, and a half-done refresh is worse than none.
+- **Whether the *"CLI is not used"* analyzer warning can be suppressed with a reason** is
+  unverified, and belongs with the open question of which analyzer rule file is canonical.
+- **The `invoke-argument-unbound` argument-default carve-out is not fixtured**, because no XAML
+  this repo ships carries an argument default, so there was nothing to copy from.
+- **The browser search itself is not fixtured** (registry App Paths and default folders cannot be
+  stubbed); it was exercised by the real run instead.
+- **Nothing here proves anything about the robot's own session.** Every browser and extension
+  check is about **this PC and the current user**. The service account's profile on the unattended
+  machine stays an open item for stage 7b/8.
+
 ## [v0.2.6] — 2026-12-15
 
 **Merged to `main` on 2026-12-15 via PR #8, and tagged `v0.2.6`** — the first tagged release since

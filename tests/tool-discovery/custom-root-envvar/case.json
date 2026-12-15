@@ -1,0 +1,26 @@
+{
+  "what": "The same custom root, found through UIPATH_STUDIO_PATH / UIPATH_ROBOT_PATH pointing at the PARENT folder rather than at the executable.",
+  "tree": [
+    "ProgramFiles/placeholder.txt",
+    "D_Install/UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe",
+    "D_Install/UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe"
+  ],
+  "roots": { "ProgramFiles": "{WORK}/ProgramFiles" },
+  "env": {
+    "UIPATH_STUDIO_PATH": "{WORK}/D_Install",
+    "UIPATH_ROBOT_PATH": "{WORK}/D_Install"
+  },
+  "expect": {
+    "Studio": {
+      "found": true,
+      "pathEndsWith": "D_Install/UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe",
+      "source": "environment",
+      "version": "27.0.207-cloud.26361"
+    },
+    "Robot": {
+      "found": true,
+      "pathEndsWith": "D_Install/UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe",
+      "source": "environment"
+    }
+  }
+}

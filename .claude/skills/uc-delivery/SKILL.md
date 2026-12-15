@@ -31,42 +31,37 @@ cat Documentation/Progress.md        # exists -> resume from "next"; absent -> n
 
 ### Read the preflight result properly — `SKIP` is not `OK`
 
-Preflight prints four states, and the one that gets misread is `SKIP`:
+`OK` checked and passed · `FAIL` checked and failed, blocking · `WARN` a problem you may proceed
+past knowingly · **`SKIP` not checked at all — nothing is known either way.**
 
-| | Means |
-|---|---|
-| `OK` | checked, and it passed |
-| `FAIL` | checked, and it failed — blocking, with the fix on the next line |
-| `WARN` | checked, and it is a problem you may proceed past knowingly |
-| **`SKIP`** | **not checked at all.** Nothing is known about it either way |
+**A `SKIP` is an open item a person has to verify, and "0 blocking" does not mean the environment
+is good** — it means nothing blocking was found *among the checks that ran*. The robot-side
+prerequisites can never be checked from a developer machine, so they always `SKIP`. List each one
+back as something to confirm, name who can confirm it, and say you are proceeding unverified;
+never report a preflight with SKIPs as "environment ready", and never report the *count*.
 
-**A `SKIP` is an open item that a person has to verify.** It is not a pass, and
-"0 blocking" in the summary does **not** mean the environment is good — it means nothing
-blocking was *found among the checks that ran*.
-
-This matters most for the robot-side prerequisites, which **cannot** be checked from a developer
-machine and therefore always `SKIP`: whether the robot version supports the package pins,
-whether the robot's own package sources reach both the UiPath packages and the Swisscom
-libraries, whether it is an unattended robot with an interactive Windows session, whether the
-browser extension is installed for the **service account's** profile, and whether the
-application is reachable from the **robot machine**. Every one of those has failed a real run
-somewhere, and each fails confusingly — usually as a selector timeout rather than a clear
-message.
-
-So: **list every `SKIP` back to the user as something they must confirm**, name who can confirm
-it (usually whoever owns the robot or the Orchestrator folder), and say that you are proceeding
-with it unverified. Do not report a preflight with SKIPs as "environment ready". Detail: the
-`standards` skill, `references/end-to-end-run.md` Part 1.
+Two further lines that look like absences and are not — a `WARN` that Studio or UiRobot was **not
+found** is a statement about the search, so **ask for the path** rather than saying it is not
+installed; and `OK UiPath Studio` with `WARN Studio instance` means *"installed, not open with this
+project"*, which has a one-line fix. Full table: `references/reading-preflight.md`.
 
 ### Before we start — collect what the run will need, once
 
-On a new project, or one with no `Progress.md`, **ask for everything the run needs up front, in
-plain language, before the first command**: the process document, whether the application can be
-open on this PC for the capture step, whether a test-data workbook exists, and whether this PC
-will be connected to Orchestrator TST at stage 7b. One question per message; skip anything the
-SDD or `Progress.md` already answers; record the answers in `Progress.md` so a resumed session
-does not re-ask. Then print one screen saying what will happen and where it will pause, and
-start — the checklist **was** the asking.
+**Item 0 is settled by the machine, not by a question: is UiPath Studio on this PC?** Run
+discovery first and record what it found. Nothing from stage 2 onwards reaches **L3** without
+Studio, so it comes before the process document — and *"not found"* is never reported as *"not
+installed"*: ask for the path only once discovery has failed, and ask for a **path**, not a
+yes/no.
+
+Then, on a new project or one with no `Progress.md`, **ask for everything else the run needs up
+front, in plain language, before the first command**: the process document, whether the application
+can be open on this PC for the capture step and whether its start page needs a login, whether a
+test-data workbook exists, **whether packages may be downloaded from the company package server
+when one is missing** (asked once, for this project only), and whether this PC will be connected
+to Orchestrator TST at stage 7b. One question per message; skip anything the SDD or `Progress.md`
+already answers; record the answers in `Progress.md` so a resumed session does not re-ask. Then
+print one screen saying what will happen and where it will pause, and start — the checklist
+**was** the asking.
 
 Exact wording, the `Progress.md` block, the summary screen, and how to say the evidence ladder in
 words a non-specialist can act on: `references/before-we-start.md`.
@@ -110,16 +105,30 @@ it. Create this block at stage 2 and keep it current:
 | Package feed        | the feed this folder uses — <name or URL> |
 | Environment         | TST  ·  production is <folder path>, separate approval required |
 | uip login           | `uip login --authority <host> --tenant <tenant> --profile <tst|prd>` |
-| **UiRobot path**    | C:\Program Files\UiPath\Studio\UiRobot.exe |
+| **Studio path**     | found by preflight — `<path>` (`<version>`, via `<source>`) |
+| **UiRobot path**    | found by preflight — `<path>` (`<version>`, via `<source>`) |
 | **Robot user**      | <DOMAIN\account the robot service runs as> |
 | **Robot connected to Orchestrator?** | yes / no — asked, not probed |
 ```
 
-The last three are what an **L4-local** run needs, and they are **asked for once, together**, at
-the start of stage 7b — not one question per step. Without the folder path a credential asset has
-nowhere to resolve from; without knowing whether the robot is connected at all, an asset failure
-is unreadable. `UiRobot` has no status verb and `connect`/`disconnect` rebind the machine's robot
-service, so this is a question, not a probe. The `standards` skill,
+**The two path rows say "found by preflight", never a default path.** This row used to read
+`C:\Program Files\UiPath\Studio\UiRobot.exe`, which was correct on one machine on one day — and an
+*empty directory* the next, the robot having moved to `...\UiPathPlatform\Robot\<version>\`
+overnight. A plausible default in a template is worse than a blank: it gets copied, it looks
+answered, and when it is wrong the symptom is *"UiRobot is not installed"*. Fill both rows from
+`preflight`'s own output — path, version **and which source found it** — and re-run discovery
+rather than trusting the row if anything about the machine changed. The `project-scaffolding`
+skill, `scripts/find-uipath-tools.ps1`.
+
+Recording them is not bookkeeping: discovery **reads these rows back** as one of its sources, so a
+resumed session on the same PC skips the search entirely.
+
+The last three rows are what an **L4-local** run needs, and they are **asked for once, together**,
+at the start of stage 7b — not one question per step. Without the folder path a credential asset
+has nowhere to resolve from; without knowing whether the robot is connected at all, an asset
+failure is unreadable. `UiRobot` has no status verb and `connect`/`disconnect` rebind the machine's
+robot service, so *that* is a question, not a probe — unlike the **paths** above, which are
+discovered and must not be asked for until discovery has failed. The `standards` skill,
 `references/end-to-end-run.md` Part 0.
 
 **Non-secret facts only.** Names, hosts, paths, accounts, folder paths. **Never** a password,
@@ -151,6 +160,21 @@ And state plainly, the first time a run is reported: **`UiRobot execute` exits w
 when a transaction failed.** The result comes from the execution log and the acceptance table,
 never from the exit code.
 
+### Every stage report opens with three plain lines
+
+Before any table, code, rule id or commit — and then the technical detail underneath, unabridged:
+
+```
+✅ Done: <what, in plain words>
+⏸ Waiting on you: <the exact action, or "nothing">
+➡ Next: <the next stage, and whether it needs anything from you>
+```
+
+The demo's reports were accurate and unreadable — `BC31424`, `SY-USG-016`, `L2b`, *"five preflight
+SKIPs"*. **⏸ carries the action, never the condition**, and *"nothing"* is written out rather than
+left blank. Rewriting one demo report this way is what exposed *"L3 pending — Studio not
+installed"* as false. Rules, the four traps and a worked before/after: `references/reporting.md`.
+
 | # | Stage | Load | Gate |
 |---|---|---|---|
 | 1 | PDD → SDD | `standards` (`references/sdd-outline.md`), `security` | Every transaction type and its work-item columns defined; Open Questions listed |
@@ -178,25 +202,39 @@ and treat `project-folder-not-renamed` (error) or `folder-name-mismatch` (warnin
 before the first capture in 4–5.** Both UI Automation packages have to be at the estate's capture
 version or `uip rpa uia` lists zero subcommands, which reads as a broken CLI and costs an
 afternoon. The `project-scaffolding` skill, `scripts/set-capture-pin.ps1` / `.sh` does it: run it
-**without asking** — it edits only the project's own `project.json` — then commit that change on
-its own, saying why. **One part is ask-first:** the `uip rpa restore` that makes the pin take
-effect signs in to an Orchestrator-hosted feed, so ask the single plain yes/no question before
-passing `-Restore`, and edit `project.json` either way. It refuses on a project that captures
-nothing, such as a Dispatcher, and that must stay true. The rule itself — which projects, which
-version, why both packages — is the `web` skill, *The capture pin*; `preflight` still only
-reports it and still changes nothing.
+**without asking** — it edits only the project's own `project.json` — then commit that on its own,
+saying why. It refuses on a project that captures nothing, such as a Dispatcher. The rule itself —
+which projects, which version, why both packages — is the `web` skill, *The capture pin*;
+`preflight` still only reports it and still changes nothing.
+
+**Run it with `-AutoRestore`, because a pin without a restore is not in effect** — the packages are
+only *installed* by `uip rpa restore`, so the edit alone leaves capture broken while looking fixed.
+`-AutoRestore` narrows the ask-first question to the case that actually authenticates: it runs
+unasked when nothing needs a feed, **stops** when the token is expired, and otherwise asks **once
+per project** for a standing consent scoped to **package restores for this project only**. Then it
+re-runs the smoke test and says *"Capture is ready"* or why not. The defined exception, the exact
+question and the six cases: the `security` skill, `references/orchestrator-assets.md`.
 
 **Stages 4 and 5 are one loop, not two stages.** Per workflow: place and name → capture → link →
 **re-run `validate-project`** → author → run once → pack → ledger row → commit → next workflow.
 Capturing every screen first and authoring afterwards is what let a project with a live session
 ship `TODO_SELECTOR` placeholders and no capture at all. In LIVE mode a whole workflow is never
-deferred to `TODO_SELECTOR`; only an individual target that fails the registration gate is, with
-the reason recorded. Ledger template and column meanings: the `standards` skill,
-`references/leaf-ledger.md`.
+deferred to `TODO_SELECTOR`; only an individual target that fails the registration gate is, with the
+reason recorded. Ledger: the `standards` skill, `references/leaf-ledger.md`.
 
-**No live session is a pause, never a quiet downgrade to OFFLINE.** Reaching the capture step
-with nothing on screen means **stop and say what to do**, in words that assume no background:
-start Studio and open this project (`uip rpa studio start` — the capture tool lists no
+**For a browser target, check before you pause — and for a page that needs no login, do not pause
+at all.** Stage 4–5 starts by running `check-browser-ready.ps1` (the `project-scaffolding` skill),
+which finds the browser, reads the UiPath extension and native host out of the installed manifest,
+and **decides**: ready with no login needed → **open the URL and carry on**, in one line; a login
+needed → open the page and pause **once**; extension missing → pause with instructions, re-check on
+`/start next`; browser not found → **ask for the path**, never *"not installed"*. A real run
+stopped with *"stage 4–5 needs a live Chrome session"* on a PC where Chrome and the extension were
+installed and the target needed no login. Decision table and the four rules — including **never
+close or kill an existing browser** — are the `web` skill, *Before capture*.
+
+**Otherwise, no live session is a pause, never a quiet downgrade to OFFLINE.** Reaching the
+capture step with nothing on screen means **stop and say what to do**, in words that assume no
+background: start Studio and open this project (`uip rpa studio start` — the capture tool lists no
 subcommands without it), open the application and log in with the **robot's** account, then
 *"type `/start next` when ready"*. Report the preflight capture smoke test in plain words too,
 not as a raw `FAIL` / `SKIP` line. OFFLINE is used **only** when the person explicitly chooses
@@ -230,8 +268,9 @@ is only a `Log Message` and a `Throw`. So the stage creates a **signature-only s
 the full `_System` contract in `x:Members`, body of a `Log Message` (Error) **and a `Throw`**.
 Stage 5 replaces the body and keeps the signature. The `Throw` is load-bearing — a
 `Log Message`-only stub runs green and does nothing — and it costs you the checker:
-`leaf-body-stub` does **not** report a throwing stub, so the stage 3 report counts the stubs and
-`Documentation/Leaf_Ledger.md` carries *body real* = `no`. Detail and the verification table: the
+`leaf-body-stub` **now reports a throwing stub** — it did not until v0.2.7, and a demo shipped six
+of them with the checker silent — so the stage 3 report's stub count, the ledger's *body real*
+column and the checker must **agree**. Detail and the verification table: the
 `standards` skill, `references/wiring-the-framework.md` → *Wiring before the leaf workflows
 exist*.
 
@@ -356,12 +395,11 @@ tenant's audit log under their name.
 
 **Always fine, never ask:** reading files; `--help` at any depth; `uip --version`,
 `uip tools list`, `uip login status` (reads the **local** token, authenticates nothing);
-`validate-project`, `lint-skills`, the rule fixtures, `preflight` without `-FolderPath`;
+`validate-project`, `lint-skills`, the three test suites, `preflight` without `-FolderPath`;
 `uip rpa validate` / `build` / `pack` / `analyze`; `UiRobot version`, `UiRobot pack`;
-`uip rpa run` / `debug` **of a `Tests/` workflow** — it runs project sources locally and
-authenticates nothing (the stage 3 guard observation is one of these). Running a workflow that
-drives a real application is a different question: that is the live-session checkpoint, not this
-list.
+`uip rpa run` / `debug` **of a `Tests/` workflow** — project sources, locally, authenticating
+nothing (the stage 3 guard observation is one of these). Running a workflow that drives a **real
+application** is the live-session checkpoint, not this list.
 
 **Ask first, naming the exact command and why:** `uip login` · **any** `uip or …`, including a
 pure read like `or folders list` · `uip rpa publish` / `uip or packages upload` ·
@@ -370,61 +408,31 @@ pure read like `or folders list` · `uip rpa publish` / `uip or packages upload`
 `uip rpa restore` where the feed is Orchestrator-hosted · `uip skills install` /
 `npx skills add` · anything else that reaches the tenant.
 
+**One defined exception, and it is narrow:** a **standing consent for package restores in this
+project**, asked once in plain words and recorded in `Progress.md`. It covers nothing else on that
+list, and a restore contacting no feed at all never needed asking. The `security` skill,
+`references/orchestrator-assets.md`.
+
 Name the command verbatim, say whether it only reads or also changes something, say what you
 need it for, and **wait**. Do not run it and report afterwards: "I ran it and it was fine" is
-not consent, and on a bank tenant it is not recoverable either.
-
-`preflight -FolderPath` runs `uip or …` reads — **passing the switch is the asking.** Its
-library-feed check runs `uip rpa restore`, an authenticated read against an Orchestrator-hosted
-feed; `-SkipFeedCheck` turns it off. Full list: `AGENTS.md` in this repo.
+not consent, and on a bank tenant it is not recoverable either. `preflight -FolderPath` runs
+`uip or …` reads — **passing the switch is the asking**; its library-feed check runs
+`uip rpa restore` and `-SkipFeedCheck` turns it off. Full list: `AGENTS.md` in this repo.
 
 ### The official `uipath-rpa` skill
 
-Every `uip rpa` invocation asks for it, and this estate's skills now route CLI mechanics there
-on purpose — the `web` skill deliberately carries no `uia` command table. `preflight` reports
-whether it is installed for this agent, and warns when a copy's `targetCli` does not match the
-installed host.
-
-**If it is missing: ask once, then install it.** Installing software is on the ask-first list.
-
-```bash
-npx skills add https://github.com/uipath/skills --skill uipath-rpa --agent <id> -y
-```
-
-Confirm `<id>` with `npx skills add --help` — `claude-code`, `github-copilot`, `codex`,
-`opencode`, or `'*'`; **`copilot` is not valid**. `uip skills install` is the alternative and
-keeps itself updated. Record which route was used and the version it landed, in
-`Documentation/Progress.md`.
+**Load it for CLI mechanics** — verb names, flags, activity authoring. It ships with the tool and
+is co-versioned with it, which is exactly what this repo cannot promise about command names; this
+estate's skills route CLI mechanics there on purpose, and the `web` skill deliberately carries no
+`uia` command table. **This repo still wins** on project creation, the estate's conventions,
+Finnova/Avaloq UI automation, REFramework structure, testing, naming and security; when the two
+disagree, follow the estate and note the conflict in `Progress.md`. **If it is missing: ask once,
+then install it** — installing software is on the ask-first list. The install command, the agent
+ids, where each route lands, and the `targetCli` co-version trap `preflight` warns about:
+`references/official-uipath-skills.md`.
 
 Stop and ask before any action that touches data outside TST throwaway data, needs a credential
 you were not given, or authenticates to the tenant.
-
-## Working alongside the official UiPath skills
-
-**The CLI tells you to load the official `uipath-rpa` skill, and it means it.** Every
-`uip rpa` invocation prints:
-
-> *Before using this tool, make sure you have loaded the **uipath-rpa** skill and read its
-> documentation. `uipath-rpa/SKILL.md` is the canonical reference. Direct CLI use without
-> loading the skill bypasses authoring rules that catch errors early.*
-
-So: **load `uipath-rpa` for CLI mechanics** — verb names, flags, activity authoring, what a
-command actually does. It ships with the tool and is updated with it, which is exactly what this
-repo cannot promise about command names.
-
-**This estate's rules win on structure, naming and security** — where a workflow goes, how it is
-named, the `_System` contract, credentials and assets, what must never be logged or committed.
-Those are not UiPath's to decide.
-
-Teams install the rest of UiPath's set too (`npx skills add UiPath/skills --list`). Both sets
-load.
-
-**Precedence:** this repo's skills win for project creation, the estate's conventions,
-Finnova/Avaloq UI automation, REFramework structure and testing. The official skills own generic
-activity authoring, the CLI surface and Orchestrator operations.
-
-When the two disagree, **follow the estate and note the conflict in `Progress.md`** so it can be
-settled rather than re-decided per project.
 
 ## CLI rules that are not negotiable
 
@@ -441,24 +449,27 @@ settled rather than re-decided per project.
   your sources. Run it bare only on a clean, committed tree, never as a side effect.
 - ~~**`run` likely needs a Studio instance with the project open — UNVERIFIED.**~~ **Tested, and
   it does not.** 2026-11-06, rpa-tool 1.204.2, on a machine with **no Studio and no `UiRobot.exe`
-  installed** — only the Helm backend the CLI ships with
-  (`%LOCALAPPDATA%\UiPath\Helm\<ver>-win32-x64`). `uip rpa run --project-dir <dir> --file-path
-  "Tests\<file>.xaml"` against a project **nothing had open** printed *"Validating … Building for
-  execution… Starting execution…"*, executed, and returned the workflow's output arguments as
-  JSON. `rpa instances list` then showed an instance bound to that directory — the command
-  provisions its own, which is why the help text's *"matching running Studio instances"* reads as
-  a prerequisite and is not one. It is a **sources** run as your own interactive account, so
-  **L3 at most** — never quoted as L4-local. A failed `run` is therefore not explained by
-  "needs Studio"; give the command and its error.
+  installed**: `uip rpa run` executed against a project nothing had open, because it **provisions
+  its own** Helm backend — which is also why `rpa instances list` can report a "Studio" that is not
+  on screen. It is a **sources** run as your own interactive account, so **L3 at most**, never
+  L4-local. A failed `run` is therefore not explained by "needs Studio"; give the command and its
+  error. Detail: the `project-scaffolding` skill, `references/cli-command-map.md`.
 
 Full map, keyed by tool and version: the `project-scaffolding` skill,
 `references/cli-command-map.md`.
 
 ## References
 
-- `references/before-we-start.md` — the four things to ask a new project's owner, once, in plain
-  language, before the first command; where to record them; the one-screen plan to print; and how
-  to say the evidence ladder so a non-specialist can act on it
+- `references/before-we-start.md` — item 0 (**is Studio on this PC — discovered, not asked**) and
+  the things to ask a new project's owner once, in plain language, before the first command; where
+  to record them; the one-screen plan to print; and how to say the evidence ladder so a
+  non-specialist can act on it
+- `references/reporting.md` — the three plain lines every stage report opens with, the four traps
+  they exist to stop, and a worked before/after from the demo run
+- `references/reading-preflight.md` — the four preflight states, why `SKIP` is not `OK`, and the
+  three lines that look like a missing product and are not
+- `references/official-uipath-skills.md` — loading `uipath-rpa`, the precedence rule, where each
+  install route lands, and the `targetCli` co-version trap
 
 ## Related skills
 

@@ -1,0 +1,33 @@
+{
+  "what": "The 27.0 platform robot service is called `UiPath RobotJS Service` and runs UiPath.RobotJS.ServiceHost.exe. UiRobot.exe sits beside it and must be found from the service's folder.",
+  "tree": [
+    "ProgramFiles/UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe",
+    "ProgramFiles/UiPathPlatform/Robot/27.0.207-cloud.26361/UiPath.RobotJS.ServiceHost.exe",
+    "ProgramFiles/UiPathPlatform/Updater/UiPath.Connected.Updater.Service.exe"
+  ],
+  "services": [
+    {
+      "Name": "UiPath.Connected.Updater.Service",
+      "DisplayName": "UiPath Connected Updater Service",
+      "PathName": "\"{WORK}/ProgramFiles/UiPathPlatform/Updater/UiPath.Connected.Updater.Service.exe\""
+    },
+    {
+      "Name": "UiPath RobotJS Service",
+      "DisplayName": "UiPath RobotJS Service",
+      "PathName": "\"{WORK}/ProgramFiles/UiPathPlatform/Robot/27.0.207-cloud.26361/UiPath.RobotJS.ServiceHost.exe\""
+    }
+  ],
+  "expect": {
+    "Studio": {
+      "found": false,
+      "messageContains": ["UiPath Studio not found."],
+      "messageNotContains": ["not installed"]
+    },
+    "Robot": {
+      "found": true,
+      "pathEndsWith": "UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe",
+      "source": "robot-service",
+      "version": "27.0.207-cloud.26361"
+    }
+  }
+}

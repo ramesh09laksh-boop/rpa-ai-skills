@@ -57,7 +57,7 @@ jobs:
       #
       # This job asserts both directions per rule - bad/ must fire, good/ must be silent - and
       # fails if a rule has no fixture directory at all. See tests/README.md.
-      - name: bad -> finding, good -> none, for all 35 rules
+      - name: bad -> finding, good -> none, for all 36 rules
         shell: pwsh
         run: |
           ./tests/run-fixtures.ps1
@@ -79,6 +79,48 @@ jobs:
         shell: pwsh
         run: |
           ./tests/run-capture-pin.ps1
+
+  tool-discovery:
+    name: Studio and UiRobot are found wherever they are installed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # A missed install path was reported to a person as "Studio is not installed", on a PC
+      # where it was running, and a build stopped two stages short of L3. So every case asserts
+      # WHICH SOURCE answered, not just that something was found: falling through to a lucky
+      # known layout when the environment variable should have answered is wrong in a way that
+      # only shows up on the next machine.
+      #
+      # This runs on Linux even though UiPath is Windows-only, and that is fine: everything
+      # platform-specific (the registry, Win32_Service, Get-Process, `uip`) is behind the
+      # context seam and stubbed per case. What runs for real is the directory walking and the
+      # numeric version sort, which is the part that was wrong. Fixtures are written with `/`
+      # and normalised to the platform separator - on Linux a literal `\` is part of a file
+      # name, not a separator.
+      - name: Every source answers, and "not found" is never "not installed"
+        shell: pwsh
+        run: |
+          ./tests/run-tool-discovery.ps1
+
+  browser-ready:
+    name: the browser check pauses only when a person is really needed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # A real run stopped after stage 3 with "stage 4-5 needs a live Chrome session on your
+      # machine" on a PC where Chrome AND the UiPath extension were installed and the target
+      # needed no login. The pause cost a whole stage and nothing required a person. So these
+      # cases assert the DECISION and the SENTENCE: a readiness report that gets every check
+      # right and still hands back to the person is the exact defect.
+      #
+      # No browser is launched anywhere in this job - -OpenUrl is never passed, and the suite
+      # asserts per case that nothing was opened.
+      - name: Ready with no login -> open and continue; everything else -> the right pause
+        shell: pwsh
+        run: |
+          ./tests/run-browser-ready.ps1
 
   commands:
     name: slash commands are generated, not hand-edited

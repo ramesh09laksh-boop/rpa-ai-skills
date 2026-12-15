@@ -76,6 +76,31 @@ The missing `in_ENV` is the one that bites first: the whole `Config_<ENV>` mecha
 runs on is an estate addition, not stock REFramework. A skeleton copied in without it has no way
 to tell TST from PRD.
 
+### Which version set wins — one rule, stated once
+
+The `studioVersion` and dependency rows above are the two where the table reads like an
+instruction and must not be followed as one. **`uip rpa init` stamps both from the tooling that is
+actually installed**, and the templates carry what the reference projects carried when they were
+last opened. Those two do not agree, and chasing the difference is how a project ends up mixing
+package lines — which is the documented `BC31424` failure.
+
+**The rule: the project is aligned to what `init` produced on this machine. The template's pins are
+a starting point, not a target.**
+
+| | |
+|---|---|
+| `init` stamped `studioVersion 26.10.0.0` and `UIAutomation [26.10.6]`, the templates say `23.10.8.0` / `[23.10.13]` | **Keep what `init` produced.** Do not downgrade a project to match a template |
+| The project **captures** | the **one** exception: both UI Automation packages go to the capture pin, together, applied by `scripts/set-capture-pin.ps1`. The `web` skill, *The capture pin* |
+| A **fetched template** (not `init`) | it arrives with the template's pins, and they stay — until something needs changing, at which point the change is deliberate and recorded, not a drive-by alignment |
+| Either way | **do not mix lines within one package family.** `UiPath.System.Activities` at one line and `UiPath.UIAutomation.Activities` at another is the shape that produced `BC31424` — `references/../../standards/references/silent-failure-traps.md` |
+
+**The templates' pins are stale, and that is recorded rather than fixed here.** Refreshing them is
+a maintainer task with a prerequisite: `AGENTS.md` requires the reference projects to be re-opened
+in Studio and the diff carried across, *and* a library upgrade to be re-verified at the argument
+level rather than assumed. Neither is a drive-by, and a half-done refresh is worse than none. So
+the rule above is what a project follows today, and the refresh is an open item on the skills repo.
+
+
 ## Pick the version to match the config-format decision
 
 `UiPath.Template.REFramework` **26.10.x ships a JSON-config `InitAllSettings.xaml`.** Earlier

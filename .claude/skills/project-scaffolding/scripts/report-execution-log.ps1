@@ -33,11 +33,33 @@
     The run header, the per-transaction status table, and every Warn/Error line in the slice.
     Exit 0 when no transaction faulted, 1 when one did.
 
+.PARAMETER RobotPath
+    Where UiRobot.exe is, when it is somewhere discovery would not look. Either the executable or
+    a folder to search. Normally unnecessary - and normally not needed here at all, since this
+    script only reads a log. It exists so -ShowRobot can answer "which robot?" on a machine where
+    the install is in a custom folder.
+
+.PARAMETER ShowRobot
+    Print the UiRobot path and version that discovery finds, and exit. This is the replacement for
+    the literal `C:\Program Files\UiPath\Studio\UiRobot.exe` this file used to print in its own
+    usage example - a path that was correct on 2026-11-04 and an EMPTY DIRECTORY on 2026-11-05,
+    the robot having moved to `...\UiPathPlatform\Robot\26.0.204-cloud.25540\` overnight. See the
+    `standards` skill, references/end-to-end-run.md, and find-uipath-tools.ps1.
+
 .EXAMPLE
-    # the three steps, in one shell
+    # the three steps, in one shell. $UiRobot comes from discovery, never from a literal path:
+    # it moves with the install type and the version, and guessing it is how an L4-local run ends
+    # up reported as "UiRobot is not installed".
+    . ./find-uipath-tools.ps1
+    $UiRobot = (Find-UiPathRobot).Path
+
     $mark = ./report-execution-log.ps1 -Mark
-    & "C:\Program Files\UiPath\Studio\UiRobot.exe" execute --file $pkg --input '{"in_ENV":"TST"}'
+    & $UiRobot execute --file $pkg --input '{"in_ENV":"TST"}'
     ./report-execution-log.ps1 -Offset $mark
+
+.EXAMPLE
+    # just tell me which robot would run it
+    ./report-execution-log.ps1 -ShowRobot
 #>
 [CmdletBinding(DefaultParameterSetName = 'Report')]
 param(
@@ -47,11 +69,39 @@ param(
     [Parameter(ParameterSetName = 'Report')]
     [long] $Offset = 0,
 
-    [string] $LogPath
+    [string] $LogPath,
+
+    [Parameter(Mandatory, ParameterSetName = 'ShowRobot')]
+    [switch] $ShowRobot,
+
+    [string] $RobotPath
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# ---------------------------------------------------------------------------
+# -ShowRobot: answer "which UiRobot?" from discovery rather than from a literal.
+#
+# This script still reads nothing but the log. The switch is here because the log and the robot
+# that wrote it are the same question, and because a usage example carrying a hard-coded install
+# path is how the literal spread through this repo in the first place.
+# ---------------------------------------------------------------------------
+if ($ShowRobot) {
+    . (Join-Path (Split-Path -Parent $PSCommandPath) 'find-uipath-tools.ps1')
+    $robot = Find-UiPathRobot -RobotPath $RobotPath
+    if ($robot.Found) {
+        Write-Host "UiRobot $($robot.Version)" -ForegroundColor Green
+        Write-Host "  $($robot.Path)"
+        Write-Host "  found by $($robot.SourceLabel)" -ForegroundColor DarkGray
+        foreach ($n in $robot.Notes) { Write-Host "  note: $n" -ForegroundColor DarkGray }
+        exit 0
+    }
+    # Not found is not "not installed" - see find-uipath-tools.ps1.
+    Write-Host $robot.Message -ForegroundColor Yellow
+    foreach ($n in $robot.Notes) { Write-Host "  note: $n" -ForegroundColor DarkGray }
+    exit 1
+}
 
 if (-not $LogPath) {
     $localAppData = [Environment]::GetFolderPath('LocalApplicationData')

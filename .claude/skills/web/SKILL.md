@@ -70,6 +70,51 @@ Repository. A Playwright snapshot could only ever tell you what a *different* en
 which you then re-typed by hand — and hand-typed selectors are the single largest source of
 breakage in this folder.
 
+### Before capture — check the browser, and only pause when a person is really needed
+
+**Run the check. Do not announce a blocker you have not looked for.**
+
+```bash
+pwsh -NoProfile -File <project-scaffolding>/scripts/check-browser-ready.ps1 \
+     -ProjectPath <dir> -StartUrl <the SDD's start URL> -LoginRequired yes|no [-OpenUrl]
+```
+
+On a real run the agent stopped after stage 3 with *"stage 4–5 needs a live Chrome session on your
+machine"* and waited. Chrome **and** the UiPath extension were already installed on that PC, and
+the target needed no login. Nothing required a person: the check could have been made, the page
+opened, and capture carried on. *"No live session"* is the right stop for an application that needs
+a login and too blunt for one that does not.
+
+| Situation | Action |
+|---|---|
+| Browser + extension ready, **start page needs no login** | **Open the URL yourself and carry on capturing.** One line: *"Chrome and the UiPath extension are ready; I've opened google.ch and I'm capturing."* **No pause** |
+| Browser + extension ready, **a login is needed** | Open the URL, then pause **once**: *"Please log in on the page I've opened, with the robot's account (not an admin account), then type `/start next`."* Never ask for or type a password |
+| Browser found, extension missing or disabled | Pause with plain instructions — Studio's *Tools → Setup Extensions*, or UiPath Assistant. Never change the person's browser settings yourself. Re-check automatically on `/start next` |
+| Browser not found | **Ask for the path**, or which browser the robot will use. Same rule as Studio: *not found* is never *not installed* |
+| Static checks pass, capture toolchain fails | Say plainly what failed, run `references/capture-troubleshooting.md`, and **do not loop** |
+| The SDD does not say whether a login is needed | Ask that one question. It is what lets this stage decide without stopping — see the `standards` skill, `references/sdd-outline.md` |
+
+**Four rules on top of the table:**
+
+- **Open a new window or tab; never close or kill an existing browser** (rule 6 above). The person
+  may be working in that window. The check only ever starts a process.
+- **This is about THIS PC and THE CURRENT USER.** It does **not** prove the extension exists for the
+  robot's service account on the unattended machine. That stays an open item for stage 7b/8 — the
+  `standards` skill, `references/end-to-end-run.md` row 4. Do not mark it verified from here.
+- **Record the result** — browser path and version, extension id and how it was found, profile,
+  toolchain state — in `Progress.md`, so `/start next` does not repeat the check unless something
+  changed.
+- **Extension ids and native host names are read from the installed manifest, never from memory.**
+  There is no single UiPath extension id: the manifest allows sixteen for Chrome. The ids, the
+  registry hives they actually live in, and where every value was read from:
+  `references/browser-extension-ids.md`.
+
+**One limit, stated rather than implied.** The last row above is a *toolchain* check (`uip rpa uia`
+lists its subcommands), not a page check. A read against the live page would mean hand-calling the
+internal selector-building `uia` CLIs, which the rule below and the co-versioned package docs
+forbid. So the static checks are what decide *ready* versus *needs a person*, and **the first real
+capture is the functional proof** that the extension talks to the page.
+
 ### Prerequisite — capture under the role the robot runs as
 
 **A selector captured as an administrator cannot resolve for the robot.** The production robot
@@ -133,9 +178,20 @@ missing, refuses on a project that captures nothing, and touches nothing else in
 project is scaffolded and again before the first capture; it is idempotent. `preflight` only
 *reports* the pin: it changes nothing, by design, and other documents rely on that.
 
-The pin does not take effect until the packages are restored, and on Automation Suite the feed
-is Orchestrator-hosted, so that restore **signs in**. It is the one ask-first step in this fix —
-the `project.json` edit itself is not, since it touches only the project's own files.
+**The pin does not take effect until the packages are restored.** That is not a footnote: a
+project whose `project.json` says `[26.10.4]` and whose packages are not installed behaves exactly
+like one that was never pinned — `uip rpa uia` lists zero subcommands — while looking fixed in the
+diff. The edit is not the fix; the restore is.
+
+On Automation Suite the feed is Orchestrator-hosted, so that restore **signs in**, which puts it
+on the ask-first list. `-AutoRestore` narrows the question to the case that actually
+authenticates: it runs without asking when every dependency is already in the local NuGet cache
+(no feed is contacted) or when no Orchestrator feed is configured; it stops, without attempting
+the restore, when the local token is expired; and otherwise it asks **once per project**, as a
+standing consent recorded in `Progress.md` and scoped to **package restores for this project
+only**. After any restore the capture smoke test is re-run, so the report is *"Capture is ready"*
+rather than *"the restore succeeded"* — which is a different claim, and the two have come apart.
+The defined exception: the `security` skill, `references/orchestrator-assets.md`.
 
 Verified in the estate: a project on the standard Studio 23.10 shipped
 `UiPath.UIAutomation.Activities 23.10.13` and capture worked only once both packages were raised
@@ -144,6 +200,20 @@ which **diverges from what the REFramework templates pin** (maintainer provenanc
 in the skills repo, not in your project). Whether that divergence is the intended steady state is
 an open question for the team, not a per-project decision. See
 `references/capture-troubleshooting.md`.
+
+**Which Studio versions the pin is verified against:**
+
+| Studio | `studioVersion` in `project.json` | Capture |
+|---|---|---|
+| **23.10** | `23.10.8.0` | works at `26.10.4` — the original verification |
+| **27.0.207-cloud.26361** | `26.10.0.0` | **works at `26.10.4`** — verified 2026-12-15, real Studio holding the project open, `uip rpa uia` listing all eight subcommands |
+| **28.x and later** | — | **unverified.** If capture stops listing subcommands there, this pairing is the first suspect |
+
+The 27.0 row matters because it closes what was an open risk: the pin was verified with 26.x
+tooling, this estate now installs 27.0, and nothing had proven the combination. It is proven.
+**The pin still does not move without a run that proves a new one** — and note that the Studio
+version and the pin are independent: 27.0.207 runs a project whose `studioVersion` is `26.10.0.0`
+with UIA at `26.10.4`, and all three being different is normal rather than a problem to tidy.
 
 **How this relates to the official minimum.** The official `uipath-rpa` skill states one
 requirement — `UiPath.UIAutomation.Activities` at **26.10.2 or newer** — and adds *"Do not
@@ -338,3 +408,5 @@ a credential into a prompt, a snapshot or a definition file. See the `security` 
 - `references/capture-troubleshooting.md` — the version precheck, the stale-URL fix after a
   client-side redirect, one work folder per screen, the commit-every-2–3-screens-then-continue
   protocol, and keeping parametrized descriptors out of literals
+- `references/browser-extension-ids.md` — the extension ids and native host names, where each was
+  read from, and the two registry hives that are not the ones you would check first

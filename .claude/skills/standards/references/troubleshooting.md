@@ -19,6 +19,27 @@ The symptoms are written as they actually present, which is usually **not** as t
 | `uip rpa run` fails | **Not a missing Studio** — tested 2026-11-06 on 1.204.2 with no Studio installed, `run` provisioned its own backend and executed. Look for an unsurfaced compile error instead: clear **L3** first | the `project-scaffolding` skill, `references/cli-command-map.md` → *Unsolved*, lead 1 |
 | `uip rpa run` → *"The workflow cannot be found"* | **Unsolved.** Leads ranked, test them in order | the `project-scaffolding` skill, `references/cli-command-map.md` → *Unsolved* |
 
+## Warnings that are expected and must not be "fixed"
+
+| Symptom | Cause | Fix / where |
+|---|---|---|
+| **`UiPath.UIAutomation.CLI` is not used** — an analyzer/Studio warning on every capturing project | **Expected. It is true and it does not matter.** The CLI package is what makes `uip rpa uia` work at *capture* time; no activity in the project *references* it, so an unused-package check correctly reports it | **Do NOT remove the package.** Removing it makes `uip rpa uia` list **zero subcommands**, which reads as a broken CLI and costs an afternoon — the exact failure the capture pin exists to prevent. Leave the warning. The `web` skill, *The capture pin* |
+
+That first row is the one worth reading twice: it is a warning whose **recommended action is
+wrong** for this estate. Capture needs `UiPath.UIAutomation.Activities` **and**
+`UiPath.UIAutomation.CLI` at the same version; the second is a build-time tool, so it is
+legitimately unreferenced by any activity and legitimately required. A reviewer who "tidies" it
+away breaks capture on the next screen, and the symptom appears nowhere near the change.
+
+**Can it be suppressed with a reason?** `validate-project.ignore` suppresses **this repo's own**
+rules (the `project-scaffolding` skill, `references/suppressing-a-rule.md`) and this warning is
+not one of them — it comes from the Workflow Analyzer / Studio, whose rule set is governed by the
+tenant policy and the local rule file. **Whether that warning can be suppressed with a documented
+reason is unverified**, and the right place to settle it is alongside the open question of which
+analyzer rule file is canonical (`code-quality.md`; three candidates sit in `../RuleConfigs/`).
+Until then: expect the warning, say in the review report that it is expected, and leave the
+package alone.
+
 ## The analyzer
 
 | Symptom | Cause | Fix / where |
@@ -51,6 +72,16 @@ The symptoms are written as they actually present, which is usually **not** as t
 | A row count is higher than it should be; prose rows treated as data | A negative filter (`Active <> "FALSE"`) lets blank-valued footnote rows through | Filter positively (`= "TRUE"`) plus a shape guard — `silent-failure-traps.md` |
 | `InitAllSettings` fails at startup on an `Assets` row | The Orchestrator asset does not exist yet | Create the asset, or suppress `assets-parity` **with a written reason** — the `security` skill; the `project-scaffolding` skill, `references/suppressing-a-rule.md` |
 | A monthly/periodic step never ran, and nothing complained | A once-per-period gate fires exactly once and has no recovery | Gate on "on or after the due point, and not already done" — `silent-failure-traps.md` |
+
+## Finding Studio and the robot
+
+| Symptom | Cause | Fix / where |
+|---|---|---|
+| *"Studio is not installed"* on a PC where it **is** — sometimes with Studio open on screen | A fixed list of install paths was checked and missed. `preflight` tested three paths under `...\UiPath\Studio\`; the install was `...\UiPathPlatform\Studio\27.0.207-cloud.26361\`. **A missed path is not an absent product** | `find-uipath-tools.ps1` asks the machine and names the source that answered. It reports *"not found. Checked: …"* and asks — never *"not installed"*. The `project-scaffolding` skill, `scripts/find-uipath-tools.ps1` |
+| `UiRobot execute` → the path from a doc or an earlier session does not exist | The install **moves**: with the install type, with the version, and across the old `UiPath\Studio\` and new `UiPathPlatform\<product>\<version>\` layouts. Three observations a month apart, three different paths, and the first is now an empty directory | Never a literal. `$UiRobot = (Find-UiPathRobot).Path`, or the line `preflight` prints — `end-to-end-run.md` → *Where `$UiRobot` comes from* |
+| UiPath is installed on another drive or in a custom folder (`D:\Install\...`) and nothing finds it | No default-path list can cover it, and scanning drives is not an option — users here run from network-mapped `U:\` | Set **`UIPATH_STUDIO_PATH` / `UIPATH_ROBOT_PATH`** once for the PC, or pass `-StudioPath` / `-RobotPath`. Either accepts the executable **or a folder to search** |
+| **A wall of red `NativeCommandError` from a `uip` command that actually worked** | `uip` writes timing lines such as `[perf] process enumeration…` to **stderr**. Windows PowerShell 5.1 renders any native stderr as a terminating-looking error record. **This is noise, not failure** | Read **stdout only** (`… 2>$null`) and key the outcome on the parsed JSON or the exit code — never on stderr being non-empty. Every script in this repo does this; if you are reading `uip` output by hand, do the same |
+| `uip rpa instances list` reports a running Studio that is not on screen | It lists the CLI's **own headless Studio** (`UiPath.Studio.Helm.exe`, under `%LOCALAPPDATA%\UiPath\Helm\`), which `uip rpa run` provisions for itself, indistinguishably from a real instance | Check the image name before believing it: `(Get-Process -Id <pid>).Path`. `preflight` says so explicitly now — *"the CLI provisions its own headless Studio, and UiPath Studio itself is NOT running"* |
 
 ## Tooling and the repo
 

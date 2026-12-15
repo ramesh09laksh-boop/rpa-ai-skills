@@ -30,6 +30,15 @@ need from here.
 `preflight` checks all of these and prints a one-line fix per failure (the
 `project-scaffolding` skill, `scripts/preflight.sh` / `.ps1`).
 
+### If UiPath is installed somewhere unusual
+
+Studio and UiRobot are **discovered**, not guessed — a running process, the Robot service, the
+registry, then the known layouts newest-version-first — so a custom folder or another drive
+normally needs nothing from you. If discovery still reports *"not found. Checked: …"*, set
+`UIPATH_STUDIO_PATH` / `UIPATH_ROBOT_PATH` once for this PC, or pass `-StudioPath` / `-RobotPath`
+(`--studio-path` / `--robot-path` on the `.sh`) — each takes the executable **or a folder to
+search**. *Not found* never means *not installed*.
+
 ### .NET SDK 8.0 is a prerequisite of `uip rpa`, not of capture
 
 Worth stating precisely, because the obvious guess is wrong in both directions.

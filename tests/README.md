@@ -1,12 +1,118 @@
 # `tests/` — proof that the checks still work
 
-Two suites, two runners. Both are pure PowerShell, change nothing outside a temp directory, and
-authenticate to nothing — so both run in CI and both are always safe to run by hand.
+Four suites, four runners. All are pure PowerShell, change nothing outside a temp directory,
+authenticate to nothing, and open no browser — so all four run in CI and all four are always safe
+to run by hand.
 
 ```powershell
 pwsh -NoProfile -File tests/run-fixtures.ps1        # every validate-project rule still fires
-pwsh -NoProfile -File tests/run-capture-pin.ps1     # set-capture-pin pins the right projects
+pwsh -NoProfile -File tests/run-capture-pin.ps1     # the right projects get pinned, and the
+                                                    # restore asks only when it must
+pwsh -NoProfile -File tests/run-tool-discovery.ps1  # find-uipath-tools finds it, wherever it is
+pwsh -NoProfile -File tests/run-browser-ready.ps1   # the browser check pauses only when a
+                                                    # person is really needed
 ```
+
+**Which suite does a new fixture belong to?** `run-fixtures.ps1` asserts **one directory per
+`validate-project` rule**, both ways, and fails on any directory that is not a rule — so a fixture
+for a different script lands there as an orphan rule. That is why there is a runner per script
+rather than one for everything, and why the next script needing fixtures gets a fifth runner rather
+than a folder under `fixtures/`.
+
+**Three of the four assert WORDING, and that is deliberate.** `tool-discovery`, `capture-pin`'s
+`decision-*` cases and `browser-ready` all check literal sentences from their script's output, not
+only which branch ran. Every defect in this round was a *correct check reporting the wrong
+sentence* — *"Studio is not installed"* when it was running, *"may I perform an authenticated
+read"* to someone who cannot judge it, *"stage 4–5 needs a live Chrome session"* when Chrome was
+ready. A suite that only checked branches would have stayed green through all three.
+
+One shared mechanical lesson, since it cost a green assertion that was testing nothing: **match
+with `.Contains`, never `-like`.** In a PowerShell wildcard pattern the backtick is the escape
+character and `[`/`]` are a character class, so a needle quoting a command (``` `uip rpa uia` ```)
+or a version pin (`[26.10.4]`) silently matches something other than itself.
+
+## `run-browser-ready.ps1` — open the page, or pause, but decide
+
+After stage 3 of a real run the agent stopped with *"stage 4–5 needs a live Chrome session on your
+machine"* and waited. Chrome **and** the UiPath extension were already installed on that PC, and
+the target needed no login. Nothing required a person.
+
+```
+tests/browser-ready/
+  ready-no-login/        the demo PC — open the URL and carry on. The only case that exits 0
+  ready-login-needed/    open the page, then pause ONCE, and never ask for a password
+  extension-missing/     no allowed id in any profile — pause, name the route, change nothing
+  extension-disabled/    installed but disable_reasons non-empty — a folder-only check passes
+  native-host-missing/   extension present and enabled, and still cannot reach UiPath
+  browser-not-found/     ask for the path. Never "not installed"
+  login-unknown/         the SDD does not say — ask that one question, assume neither way
+  toolchain-not-ready/   `uip rpa uia` is silent — say it is NOT the browser, and do not loop
+```
+
+Four seams are stubbed (`-BrowserPath`, `-UserDataRoot`, `-NativeHostManifest`,
+`-CaptureSmokeTest`); the browser-profile tree and the native-host manifest are **materialised for
+real**, so the profile walking and the manifest parsing are exercised rather than faked.
+`extension-disabled` carries `disable_reasons`, which is the shape **current Chrome actually
+uses** — the `state` property that every description of that file format keys on was absent from
+all ten extensions on Chrome 159.
+
+Two things recorded rather than implied:
+
+- **The browser SEARCH itself is not fixtured.** `browser-not-found` drives the not-found state
+  through `-BrowserPath`, because the registry App Paths and default-folder lookup cannot be
+  stubbed. It asserts the decision and the sentence, which are identical either way. The search was
+  exercised by a real run on this estate's PC, where Chrome came back from registry App Paths.
+- **Every case asserts `opened nothing`.** A test suite that opens a browser window on a developer's
+  screen — or a CI runner's — is a test suite people switch off.
+
+## `run-tool-discovery.ps1` — the install is not where the list said
+
+`find-uipath-tools.ps1` replaced three hard-coded paths that, on a PC with Studio installed and
+running, produced *"Studio is not installed"* and stopped a build two stages short of L3.
+
+So **every case asserts the source, not just the path.** "It found something" is not the
+assertion: discovery that fell through to a lucky known layout when the environment variable
+should have answered is wrong in a way that only surfaces on the next machine, where the known
+layout is absent.
+
+The machine is faked behind the one seam the script was built with — a context object holding a
+scriptblock per outside call (the environment, `uip rpa instances list`, `Get-Process`,
+`Win32_Service`, the registry uninstall keys, `Get-Command`, and the roots for the layout search).
+**The filesystem is not faked**: each case materialises a real tree of 0-byte placeholder
+executables, and the layout walking, numeric version sort and beside-Studio derivation run against
+it for real. The part that was wrong was the layout logic, and a stubbed `Test-Path` would assert
+nothing about it. Because the *roots* are stubbed too, no case can pass by finding the host's own
+UiPath install.
+
+```
+tests/tool-discovery/
+  old-layout/                      UiPath\Studio\ with both exes; Robot comes from beside-Studio
+  platform-layout-two-versions/    UiPathPlatform\<product>\<version>\, two versions — newest wins
+  custom-root-registry/            a custom root found via an InstallLocation, no drive scan
+  custom-root-envvar/              the same root via UIPATH_STUDIO_PATH, pointing at the PARENT folder
+  parameter-overrides-everything/  every other source armed and pointing elsewhere; the parameter wins
+  nothing-found/                   the exact "not found, checked …" wording, and never "not installed"
+  running-studio-helm-ignored/     instances list reports the CLI's own Helm backend — not Studio
+  robot-service-platform-27/       `UiPath RobotJS Service`, where the string "UiRobot" never appears
+  agents-md-recorded/              source 3: a path an earlier session recorded, read back
+  agents-md-stale/                 the same, gone stale — noted, stepped over, never fatal
+```
+
+Each case is a `case.json` (the fake machine and what to expect) plus a `notes.md` saying what it
+is for; **both are required** and a case missing either fails the run. Paths inside a case are
+written with a `{WORK}` token for the materialised tree, so a fixture reads as a path rather than
+relying on what looks relative.
+
+The last four cases came from **running the script on a real machine**, not from reasoning about
+it — the Helm instance and the 27.0 service naming each falsified a line of the specification.
+`running-studio-helm-ignored/notes.md` and `robot-service-platform-27/notes.md` have the detail.
+`custom-root-registry/notes.md` records the matching honest limit: on that machine the registry
+source finds the `UiPath Platform` entry and gets **no path** from it, so the suite proves the
+source works, not that it would have saved that PC.
+
+Verified non-vacuous the way this directory asks: breaking the newest-first sort (deleting
+`-Descending`) fails 4 assertions in `platform-layout-two-versions` and nothing else, and restoring
+it returns the run to 84 passed.
 
 ## `run-capture-pin.ps1` — and why it is not under `fixtures/`
 
@@ -26,14 +132,78 @@ under test would prove only that the script is deterministic.
 tests/capture-pin/
   performer-finnova-unpinned/   Activities [26.10.6], no CLI  -> both must come out [26.10.4]
   performer-web-only/           no Swisscom library; classified by its Web_Nav_System/ folder
+  performer-crlf/               the same, with CRLF endings — what Studio writes on Windows
   dispatcher-untouched/         must come out byte-identical
   already-pinned/               idempotent — a second run must change nothing
 ```
+
+**`performer-crlf` is the one whose absence hurt.** The insertion anchors ended `[ \t]*$`, and
+under `(?m)` .NET's `$` matches *before* the `\n` of a CRLF pair — so the `\r` matched neither
+`[ \t]*` nor `$`, the anchor failed, and `set-capture-pin` exited *"could not find a place to add
+UiPath.UIAutomation.CLI"* on an ordinary `project.json`. **The CLI package could not be added to a
+CRLF project at all.**
+
+It was found **by accident**: the suite had passed for days against those exact fixtures because the
+working copy held LF, and a rebase re-materialised them as CRLF — git had been warning *"LF will be
+replaced by CRLF the next time Git touches it"* on every commit. Six cases failed at once.
+
+So the ending is now an **explicit input** rather than whatever git last did: `case.json` takes
+`"lineEndings": "crlf"` and the runner rewrites the materialised copy before invoking the script.
+A fixture cannot rely on arriving with the endings it was written with, and a test whose coverage
+depends on which day git touched it is not a test. The golden comparison is unaffected — `Read-Text`
+normalises CRLF to LF before comparing — so this case shares `expected.project.json` with
+`performer-web-only`: same content, different bytes, and only one of them used to work.
 
 Each case also asserts **by name** that no other dependency pin moved and that
 `mustRestoreAllDependencies` is unchanged. The byte comparison covers both, but a failure reading
 *"mustRestoreAllDependencies CHANGED"* is worth more than one reading *"the files differ"* —
 those are the two things `AGENTS.md` says a capture fix must never touch.
+
+### `decision-*` — does the restore need asking about, and is the right thing said?
+
+A pin written without a restore is **not in effect**: `uip rpa uia` still lists zero subcommands
+and capture still does not work, while the diff looks fixed. So `-AutoRestore` narrows the
+ask-first question to the one case that actually authenticates, and these six cases pin every
+branch of that decision.
+
+```
+tests/capture-pin/
+  decision-cache-hit/              every dependency cached -> run, no question, even unsigned-in
+  decision-public-feed/            no Orchestrator feed    -> run, no question
+  decision-consent-recorded/       Orchestrator feed + a recorded yes -> run, restate the scope
+  decision-consent-missing/        Orchestrator feed, no yes -> do NOT run; print the question
+  decision-not-signed-in/          token expired -> STOP, do not attempt it, point at /connect
+  decision-package-not-on-feed/    restore fails NU1101 -> name it, stop, pin unchanged
+  decision-restore-proves-capture/ restore + smoke test pass -> "Capture is ready"
+```
+
+**The assertion is the wording, not just the branch.** For a non-developer the question *is* the
+deliverable: *"may I perform an authenticated read against the Orchestrator-hosted feed?"* is
+unanswerable, and *"may I download UiPath packages, which signs in with your UiPath account?"* is
+not. A case that only checked which branch ran would stay green while the sentence rotted, so each
+case lists `contains` / `notContains` of literal strings from the script's own output.
+
+Four readings feed the decision — the NuGet cache, the configured sources, the login state and the
+project's recorded consent — and each is a parameter on the script precisely so this is fixturable
+with **no NuGet, no feed and no tenant**. Three things worth knowing about how:
+
+- **`.Contains`, not `-like`.** In a PowerShell wildcard pattern the backtick is the escape
+  character and `[`/`]` are a character class, so a needle quoting a command (``​`uip rpa uia`​``) or
+  a version pin (`[26.10.4]`) silently matches something other than itself. This cost one green
+  assertion that was not testing anything.
+- **`-PackageSource` is a semicolon-separated string, not an array.** `pwsh -File` binds only the
+  *first* value of an array parameter and hands the rest to the next free positional slot — which
+  here was `-Version`, producing a pin of `[C:\ProgramData\UiPath\Packages]` and an unparseable
+  `project.json`. The fixture caught that.
+- **Two cases need the restore to actually run**, so they put a **fake `uip`** in the case's own
+  temp directory and on `PATH`. PowerShell resolves a bare `uip` to a `uip.ps1` in a `PATH`
+  directory on every platform, so this works on the Linux CI runner with no shell script and no
+  `chmod`, and nothing outside the temp directory is touched. **No real restore runs anywhere in
+  this suite** — CI authenticates to nothing.
+
+`decision-package-not-on-feed` additionally asserts `pinAfter` and `mustRestoreAllDependencies`,
+because the tempting fix for *"the feed does not have 26.10.4"* is to pin what the feed does have.
+A different UI Automation version is a different capture tool.
 
 **It must not move under `tests/fixtures/`.** That suite asserts one directory per
 `validate-project` **rule** and fails on any directory that is not one, so a fixture for a
@@ -145,7 +315,7 @@ Get-ChildItem tests -Recurse -File -Force | ForEach-Object { git check-ignore $_
 
 1. Write the rule in `validate-project.ps1`.
 2. Create `tests/fixtures/<rule>/bad/` and `good/`, plus `notes.md`.
-3. Run the suite (35 rules, 77 assertions as of the `card-instance-unbound` addition). **A new rule with no fixture
+3. Run the suite (36 rules, 81 assertions as of the `invoke-argument-unbound` addition). **A new rule with no fixture
    directory fails the run** — the coverage check
    compares the rule ids it can find in the checker against the fixture directories, both ways.
    That is the half that makes the suite hard to cheat: without it, adding a rule and no fixture
@@ -156,7 +326,7 @@ faking the fixture.
 
 ## Coverage, and what is honestly not covered
 
-35 rules, 35 fixture directories, 77 assertions. Three things inside existing rules are **not**
+36 rules, 36 fixture directories, 81 assertions. Four things inside existing rules are **not**
 exercised, and are recorded here rather than implied:
 
 - **`object-repository-not-shared`, the git-ignored branch.** The rule has two halves: `.objects/`
@@ -174,6 +344,13 @@ exercised, and are recorded here rather than implied:
   and nesting cards is its own anti-pattern, so this is recorded rather than engineered around.
   The property-element branch and the two-cards-in-one-file case **are** now covered
   (`bad-property-element-null`, `bad-second-card-unbound`, `good-property-element`).
+- **`invoke-argument-unbound`, the argument-default carve-out.** The rule skips an `in_`/`io_`
+  argument for which the callee records a default, because omitting a defaulted argument at the
+  call site is deliberate. Neither form of default — a `this:<Class>.<arg>="…"` attribute on the
+  root element, or an `<x:Property.Attributes>` block — is fixtured, because **no XAML this repo
+  ships carries an argument default**, so there is nothing to copy from and a hand-written guess
+  would assert the guess rather than Studio's output. The rule is a warning, so being wrong here
+  is a readable nuisance rather than a failed build. `invoke-argument-unbound/notes.md`.
 
 Several rules also cover more trigger shapes than their fixture exercises —
 `template-default-left` alone covers the `[UC-SPECIFIC — replace]` marker, the

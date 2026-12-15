@@ -1,0 +1,15 @@
+{
+  "what": "Browser and extension are ready; the capture tool is not. Say it is not the browser, and do not loop.",
+  "browserInstalled": true,
+  "nativeHost": true,
+  "allowedIds": ["ndmegdjihnhfmljjoaiimbipfhodnbgf","panimgephjhgjkfloepibbdmodkigmhk"],
+  "installedExtensionId": "ndmegdjihnhfmljjoaiimbipfhodnbgf",
+  "disableReasons": [],
+  "captureSmokeTest": "no",
+  "loginRequired": "no",
+  "startUrl": "https://www.google.ch",
+  "decision": "capture-toolchain-not-ready",
+  "exitCode": 1,
+  "says": ["lists no subcommands", "That is the capture pin or a missing Studio session, not the browser", "capture-troubleshooting.md"],
+  "neverSays": ["not installed", "I'm capturing"]
+}

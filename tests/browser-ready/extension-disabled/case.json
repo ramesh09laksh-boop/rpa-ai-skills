@@ -1,0 +1,16 @@
+{
+  "what": "The extension is installed but DISABLED - disable_reasons is non-empty. Same pause as missing.",
+  "browserInstalled": true,
+  "nativeHost": true,
+  "allowedIds": ["ndmegdjihnhfmljjoaiimbipfhodnbgf","panimgephjhgjkfloepibbdmodkigmhk"],
+  "installedExtensionId": "ndmegdjihnhfmljjoaiimbipfhodnbgf",
+  "disableReasons": [1],
+  "captureSmokeTest": "yes",
+  "loginRequired": "no",
+  "startUrl": "https://www.google.ch",
+  "decision": "extension-missing-or-disabled",
+  "exitCode": 1,
+  "extensionEnabled": "no",
+  "says": ["the UiPath browser extension is not ready for your profile"],
+  "neverSays": ["not installed", "I'm capturing"]
+}

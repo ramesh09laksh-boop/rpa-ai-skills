@@ -1,0 +1,27 @@
+{
+  "what": "Every dependency is already in the local NuGet cache, so the restore contacts no feed. Run it without asking - even with an Orchestrator feed configured and no sign-in.",
+  "role": "Performer",
+  "decision": {
+    "sources": ["https://as.example.internal/tenant/orchestrator_/nuget/v3/index.json"],
+    "login": "Expired",
+    "cache": [
+      "swisscom.phi/24.10.0",
+      "uipath.excel.activities/2.22.4",
+      "uipath.mail.activities/1.22.1",
+      "uipath.system.activities/23.10.6",
+      "uipath.testing.activities/23.10.1",
+      "uipath.uiautomation.activities/26.10.4",
+      "uipath.uiautomation.cli/26.10.4"
+    ],
+    "exitCode": 0,
+    "contains": [
+      "every dependency is already in the local NuGet cache",
+      "contacts no feed",
+      "Running it without asking"
+    ],
+    "notContains": [
+      "Ask, in these words",
+      "not signed in"
+    ]
+  }
+}

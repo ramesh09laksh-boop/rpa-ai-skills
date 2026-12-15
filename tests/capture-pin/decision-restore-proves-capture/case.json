@@ -1,0 +1,21 @@
+{
+  "what": "The restore succeeds AND the capture smoke test then lists subcommands. Report it in plain words: 'Capture is ready.'",
+  "role": "Performer",
+  "decision": {
+    "sources": ["https://api.nuget.org/v3/index.json"],
+    "login": "LoggedIn",
+    "cache": [],
+    "fakeUip": "# Fake `uip` for this case only. Resolved because PowerShell finds a `uip.ps1` on PATH.\nif ($args -contains 'restore') {\n    Write-Output 'Restoring packages... done.'\n    exit 0\n}\nif ($args -contains 'uia') {\n    # The shape the smoke test matches: the CLI's boxed subcommand list.\n    Write-Output '  | snapshot            Capture a window snapshot'\n    Write-Output ('  ' + [char]0x2502 + ' object-repository   Manage the Object Repository')\n    exit 0\n}\nWrite-Output '{}'\nexit 0\n",
+    "exitCode": 0,
+    "pinAfter": "[26.10.4]",
+    "contains": [
+      "restore succeeded",
+      "capture smoke test: `uip rpa uia` lists its subcommands",
+      "Capture is ready"
+    ],
+    "notContains": [
+      "still lists no subcommands",
+      "not on the feed"
+    ]
+  }
+}

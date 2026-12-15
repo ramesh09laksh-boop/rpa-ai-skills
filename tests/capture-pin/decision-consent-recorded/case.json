@@ -1,0 +1,20 @@
+{
+  "what": "Orchestrator feed, nothing cached, signed in - and the project records a standing consent. Run it without asking again, and restate the scope of that consent.",
+  "role": "Performer",
+  "decision": {
+    "sources": ["https://as.example.internal/tenant/orchestrator_/nuget/v3/index.json"],
+    "login": "LoggedIn",
+    "cache": [],
+    "progressMd": "# UC99 progress\n\n## Before we start - answered 2026-12-15\n\n| | Answer |\n|---|---|\n| Package downloads | yes, standing consent for package restores in this project only - not uip login, not publishing, not jobs, not any Orchestrator change |\n",
+    "exitCode": 0,
+    "contains": [
+      "records a standing consent for package downloads",
+      "without asking again",
+      "FOR THIS PROJECT ONLY",
+      "not uip login, not publishing, not jobs, not any change to Orchestrator"
+    ],
+    "notContains": [
+      "Ask, in these words"
+    ]
+  }
+}

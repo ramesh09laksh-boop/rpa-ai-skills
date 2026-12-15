@@ -1,0 +1,23 @@
+{
+  "what": "Orchestrator feed, nothing cached, and the local token is Expired. Do not attempt the restore - it would fail as if the package were missing. Say the sign-in is the person's to do, and point at /connect.",
+  "role": "Performer",
+  "decision": {
+    "sources": ["https://as.example.internal/tenant/orchestrator_/nuget/v3/index.json"],
+    "login": "Expired",
+    "cache": [],
+    "exitCode": 1,
+    "contains": [
+      "not signed in (uip login status: Expired)",
+      "NOT attempting the restore - it would fail as if the package were missing",
+      "The pin IS written",
+      "the company package server needs you to sign in before I can download the UiPath packages",
+      "Type /connect",
+      "The sign-in itself is theirs to run"
+    ],
+    "notContains": [
+      "Ask, in these words",
+      "Running it without asking",
+      "uip login --authority"
+    ]
+  }
+}

@@ -9,6 +9,46 @@ can be detected statically; the rule name is given where it exists.
 
 ---
 
+## Invoking a workflow
+
+### An omitted argument is a build WARNING, and it turns the callee into a no-op
+
+**Rule: `invoke-argument-unbound` (warning).**
+
+`uip rpa build` is stricter about `Invoke Workflow File` than it looks — verified over six scratch
+projects on rpa-tool 1.204.2. It **fails** when the callee file is missing, when an argument name
+is absent from the callee's `x:Members`, and when a passed type does not match the declared one.
+
+It **passes** when the caller simply **omits** an argument the callee declares. The callee runs,
+with that argument at its type default: `Nothing` for a reference type, `0`, `False`. The only
+signal is a *"Missing argument"* **warning**, printed beside the `Success` line that everyone
+reads instead.
+
+**What that costs, observed.** `SetTransactionStatus` invoked both the close and the kill workflow
+without threading the browser element through. Both callees guard on `If in_Browser IsNot
+Nothing` — correct, defensive code. With `in_Browser` arriving as `Nothing`, **both guards became
+no-ops**, and the browser was never closed on the failure path. Build: Success. Analyzer: clean.
+Pack: Success.
+
+This is the nastiest shape in this file, because the defect is invisible at **both** ends:
+
+| Where you look | What you see |
+|---|---|
+| The callee | a correct, defensive guard. Nothing wrong with it |
+| The caller | a call to the right file, with *some* arguments. Nothing obviously missing |
+| The build | Success, plus a warning nobody reads |
+| The run | the step is skipped. No error, no log line, no exception |
+
+**So read the callee's `x:Members` when you write the call, not the call when you debug the run.**
+Bind every `in_` and `io_` argument the callee declares, or give it a default in the callee so that
+omitting it is a recorded decision rather than an oversight. An unbound `out_` is fine — that is a
+caller ignoring a result.
+
+An `io_` argument is worth singling out: it is meant to travel **in** as well as back, so an
+unbound one is half a defect by construction, and the half that goes wrong is the invisible one.
+
+---
+
 ## Writing to Excel
 
 ### The classic write activities are broken on Windows / .NET 6

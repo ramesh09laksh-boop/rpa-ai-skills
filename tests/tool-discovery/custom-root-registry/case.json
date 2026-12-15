@@ -1,0 +1,32 @@
+{
+  "what": "A custom-folder install on another drive (D:\\Install\\...), found through a registry uninstall entry's InstallLocation. No drive scan.",
+  "tree": [
+    "ProgramFiles/placeholder.txt",
+    "D_Install/UiPath/Studio/UiPath.Studio.exe",
+    "D_Install/UiPath/Studio/UiRobot.exe"
+  ],
+  "roots": { "ProgramFiles": "{WORK}/ProgramFiles" },
+  "registry": [
+    {
+      "DisplayName": "Some Unrelated Product",
+      "InstallLocation": "{WORK}/ProgramFiles"
+    },
+    {
+      "DisplayName": "UiPath Studio",
+      "DisplayVersion": "27.0.207",
+      "InstallLocation": "{WORK}/D_Install/UiPath"
+    }
+  ],
+  "expect": {
+    "Studio": {
+      "found": true,
+      "pathEndsWith": "D_Install/UiPath/Studio/UiPath.Studio.exe",
+      "source": "registry"
+    },
+    "Robot": {
+      "found": true,
+      "pathEndsWith": "D_Install/UiPath/Studio/UiRobot.exe",
+      "source": "beside-studio"
+    }
+  }
+}

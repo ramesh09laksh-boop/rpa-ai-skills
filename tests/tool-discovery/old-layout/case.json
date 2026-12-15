@@ -1,0 +1,21 @@
+{
+  "what": "The pre-UiPathPlatform layout: Studio and UiRobot in one folder under Program Files.",
+  "tree": [
+    "ProgramFiles/UiPath/Studio/UiPath.Studio.exe",
+    "ProgramFiles/UiPath/Studio/UiRobot.exe"
+  ],
+  "roots": { "ProgramFiles": "{WORK}/ProgramFiles" },
+  "expect": {
+    "Studio": {
+      "found": true,
+      "pathEndsWith": "ProgramFiles/UiPath/Studio/UiPath.Studio.exe",
+      "source": "known-layout",
+      "alternatives": 0
+    },
+    "Robot": {
+      "found": true,
+      "pathEndsWith": "ProgramFiles/UiPath/Studio/UiRobot.exe",
+      "source": "beside-studio"
+    }
+  }
+}

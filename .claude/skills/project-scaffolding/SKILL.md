@@ -27,10 +27,27 @@ pwsh -NoProfile -File scripts/preflight.ps1 -ProjectPath <project-dir>
 
 It checks Node 22.20+, git and GitHub auth (the skills repo is private), PowerShell 7,
 **.NET SDK 8.0**, `uip` and its login, **the official `uipath-rpa` skill**, Studio **and whether
-an instance has the project open**, the `UiPath.UIAutomation` 26.10.4 capture pin, that the
-Swisscom libraries actually restore from your feed, and a capture smoke test. Pass `-NoProfile`
-if you invoke the `.ps1` directly — a slow or prompting PowerShell profile makes it look like it
-has hung.
+an instance has the project open**, **UiRobot**, the `UiPath.UIAutomation` 26.10.4 capture pin,
+that the Swisscom libraries actually restore from your feed, and a capture smoke test. Pass
+`-NoProfile` if you invoke the `.ps1` directly — a slow or prompting PowerShell profile makes it
+look like it has hung.
+
+### Finding Studio and UiRobot — `scripts/find-uipath-tools.ps1`
+
+**A missed install path is not an absent product, and must never be reported as one.** Preflight
+used to test three fixed paths under `...\UiPath\Studio\`; on a PC with Studio at
+`...\UiPathPlatform\Studio\27.0.207-cloud.26361\` — a layout this repo had already recorded — that
+produced *"Studio is not installed"*, and a build stopped two stages short of **L3** over it. One
+shared discovery function now answers "where is it?" for preflight, `report-execution-log.ps1` and
+anything else needing a path: it asks the machine in trust order and **reports which source
+answered**, never scans whole drives, and when nothing answers says *"not found. Checked: …"* and
+asks. Record path, version **and source** in the project's `AGENTS.md` Environment block and
+`Progress.md` — that is what lets a resumed session skip the search.
+
+```bash
+pwsh -NoProfile -File scripts/find-uipath-tools.ps1 [-Json] [-ProjectPath <dir>]
+. scripts/find-uipath-tools.ps1 ; $UiRobot = (Find-UiPathRobot).Path    # dot-sourced
+```
 
 **Preflight reports the capture pin; `scripts/set-capture-pin.ps1` / `.sh` fixes it.** The split
 is deliberate — preflight changes nothing, and other documents rely on that. The fix sets both
@@ -38,10 +55,13 @@ is deliberate — preflight changes nothing, and other documents rely on that. T
 in `project.json` (not the Swisscom pins, not `mustRestoreAllDependencies`), and **refuses on a
 project that captures nothing**, such as a Dispatcher. Run it on a Performer that will capture,
 at scaffold time and again before the first capture; it is idempotent, and the `project.json`
-edit needs no permission because it touches only the project's own files. `-Restore` /
-`--restore` additionally restores and re-runs the capture smoke test — **that** signs in to an
-Orchestrator-hosted feed, so passing the switch is the asking. The rule it enforces, and which
-projects it applies to, is the `web` skill, *The capture pin*.
+edit needs no permission because it touches only the project's own files. **Run it with
+`-AutoRestore` / `--auto-restore`:** the pin is not in effect until the packages are restored, and
+that switch runs the restore unasked when nothing needs a feed, stops when the token is expired,
+and otherwise asks once per project for a consent scoped to **this project's package restores
+only** — the `security` skill, `references/orchestrator-assets.md`. `-Restore` still means "do it
+now" and skips the decision. The rule it enforces, and which projects it applies to, is the `web`
+skill, *The capture pin*.
 
 **Two checks reach the tenant, and both are opt-in** — see `AGENTS.md`, *Ask before anything
 that authenticates to, or changes, Orchestrator*:
@@ -51,38 +71,23 @@ that authenticates to, or changes, Orchestrator*:
 | `-FolderPath "<folder>"` | runs `uip or folders/processes/assets/queues list`. **Passing the switch is the asking.** Omitted, they are skipped |
 | the library-feed check | runs `uip rpa restore`. On Automation Suite the feed is Orchestrator-hosted, so that is an authenticated read — it changes nothing, but it signs in. `-SkipFeedCheck` / `--skip-feed-check` turns it off |
 
-**On the official-skill check.** Every `uip rpa` invocation asks for the `uipath-rpa` skill, and
-this estate now routes CLI mechanics there deliberately — the `web` skill carries no `uia`
-command table. Where it lands depends on the agent *and* the install route, so the check looks
-in every known location rather than one: the `uip skills install` store under
-`~/.uipath/.skills/`, the Claude Code marketplace plugin under `~/.claude/plugins/`, each
-agent's own global folder in your home directory (Claude Code, Codex, Copilot — both of its
-locations — and OpenCode), and each agent's project-level folder when `-ProjectPath` is given.
-The script holds the exact list; it is deliberately not duplicated here, because it moves when
-an agent changes where it reads from.
-
-It also compares each copy's `targetCli` against the installed host and **warns on a mismatch**.
-That is not theoretical: on this machine the Claude Code plugin copy was `skills 1.201.0` /
-`targetCli ^1.201.0` against a `1.204.0` host, while the `uip skills install` store was
-`1.204.1`. Claude Code loads the plugin copy, so the agent reading those docs was a minor
-version behind the tool it was documenting.
-
-Preflight **does not install it** — it changes nothing, by design. Installing is an ask-first
-action: ask once, then
-`npx skills add https://github.com/uipath/skills --skill uipath-rpa --agent <id> -y` (confirm
-`<id>` with `npx skills add --help`), or `uip skills install`.
+**On the official-skill check.** Where `uipath-rpa` lands depends on the agent *and* the install
+route, so the check looks in every known location rather than one — the script holds the list,
+deliberately not duplicated here, because it moves when an agent changes where it reads from. It
+also compares each copy's `targetCli` against the installed host and **warns on a mismatch**, which
+is not theoretical: the Claude Code plugin copy was a minor version behind the tool it documented
+on this machine. Preflight **does not install it** — it changes nothing, by design; installing is
+ask-first. The routes, the agent ids and the co-version trap: the `uc-delivery` skill,
+`references/official-uipath-skills.md`.
 
 **On the .NET SDK check.** It is a prerequisite of the **`uip rpa` tool**, not of capture
-specifically: the official `uipath-rpa` skill states that `uip rpa` runs against a headless
-Studio (`UiPath.Studio.Helm.<Platform>`) *auto-launched by a silent `dotnet restore`* the first
-time a command needs one — so `validate`, `build`, `pack`, `analyze`, `restore`,
-`activities find` and the `uia` group all sit on it. The `uip` host itself is Node and does not.
-Reported as a **warning**, because `uip login` and `uip or …` work without it.
-
-It checks `--list-sdks` **and** `--list-runtimes`, and reports a runtime-only install as its own
-case: `dotnet --version` prints a version there while `--list-sdks` is empty, which reads as
-"installed" and is not. Fix hint points at the official UiPath CLI installer, which provisions
-.NET SDK 8.0 — see the repo README, *Prerequisites*.
+specifically: `uip rpa` runs against a headless Studio (`UiPath.Studio.Helm.<Platform>`)
+*auto-launched by a silent `dotnet restore`*, so `validate`, `build`, `pack`, `analyze`,
+`restore`, `activities find` and the `uia` group all sit on it. The `uip` host itself is Node and
+does not. Reported as a **warning**, because `uip login` and `uip or …` work without it. It checks
+`--list-sdks` **and** `--list-runtimes`, because a runtime-only install prints a version for
+`dotnet --version` while `--list-sdks` is empty — which reads as "installed" and is not. See the
+repo README, *Prerequisites*.
 
 ## Also at preflight: fetch the slash commands
 
@@ -119,11 +124,24 @@ Ask, or read it off the SDD: **which application does this UC drive?**
 | drives Finnova | `+ REFramework-Performer-Finnova` |
 | drives Avaloq | `+ REFramework-Performer-Avaloq` |
 | drives both | `+` both Performers |
+| **drives only a website** | `+ REFramework-Dispatcher-Base` as the Performer base — see below |
 
 The Dispatcher is always fetched. Its job — read the upstream source, apply the selection
 rule, enqueue — touches neither banking library, so one skeleton fits every project. If the
 SDD describes no queue at all and the process is a single self-contained run, say so and fetch
 only the Performer; do not invent a Dispatcher the process does not need.
+
+### A web-only Performer has no template — and that is the answer, not an oversight
+
+**There is no `REFramework-Performer-Web`.** The Finnova and Avaloq Performers exist because they
+carry a library pin and a library-shaped `<App>_System/` folder; a web-only Performer wants neither.
+So the base is `REFramework-Dispatcher-Base`, with `GetTransactionData` changed to **dequeue**
+rather than enqueue, `SetTransactionStatus` changed to report the transaction back, one
+`<Site>_System/` folder added, the **capture pin** applied (`-Role Performer` explicitly, since the
+folder still says Dispatcher), **no** library pin, and a line in `Progress.md` saying the Performer
+is built from the Dispatcher base. The demo hit this as **OQ-8** and flagged it per UC — the right
+instinct, and a repeated decision rather than a hard one. Full rule, and why the **template itself
+is an open item**: `references/web-only-performer.md`.
 
 ### Non-queue REFramework
 
@@ -301,14 +319,15 @@ as the question is open, and that is a reported finding, not a resting state.
 
    | Rule | Fires when |
    |---|---|
-   | `leaf-body-stub` | an `<App>_System/` or `Logic/` workflow's body contains **no activity that does the step** — only logging, only containers, or nothing at all |
+   | `leaf-body-stub` | an `<App>_System/` or `Logic/` workflow's body contains **no activity that does the step** — only logging, only containers, nothing at all, or **only a log and a `Throw`** (the stage 3 signature-only stub, reported since v0.2.7) |
+   | `invoke-argument-unbound` | an `Invoke Workflow File` does not bind an `in_`/`io_` argument its callee declares. `uip rpa build` reports **Success** — an omitted argument is a *"Missing argument"* warning — and the callee then runs on `Nothing`, so a guard like `If in_Browser IsNot Nothing` silently makes the whole workflow a no-op |
 
    This is the gap the four rules above leave: a file can satisfy every one of them and still be
-   a `Log Message` in a `Sequence`. A Framework correctly wired to workflows like that reads its
-   transactions, dispatches them, marks them Successful, and performs no work — and it passes
-   `validate`, `build`, `analyze`, `pack`, Studio's Error List, and a real Orchestrator job with
-   a non-zero transaction count. The official UiPath UIA docs name the same shape: *"That XAML
-   compiles, validates, runs — and does nothing. It is the most expensive kind of stub."*
+   a `Log Message` in a `Sequence`, or be called without the argument its own guard tests. A
+   Framework wired to either reads its transactions, dispatches them, marks them Successful and
+   performs no work — passing `validate`, `build`, `analyze`, `pack`, Studio's Error List and a
+   real Orchestrator job with a non-zero transaction count. The official UiPath UIA docs name the
+   shape: *"That XAML compiles, validates, runs — and does nothing."*
 
    Deliberately narrow — it fires only when there is **no** substantive activity at all, so a
    workflow with one real activity and ten logs is not reported. Partial work is not its
@@ -326,7 +345,6 @@ as the question is open, and that is a reported finding, not a resting state.
    The one real finding is `Bottomline_System/Bottomline_Logout.xaml`: a logout whose body is a
    `Comment` and a `Log Message`. The six mock findings were the kind of noise that gets a rule
    blanket-suppressed — and that suppression would have hidden the true positive next to them.
-
    The `unresolved-mock` jump is the other half: that project has **22** workflows under
    `Mock_System/` and **not one** carries the `[MOCK]` string, so the marker-only rule was blind
    to the whole layer and `mocking.md`'s *"a mocked run reaches L3 at most"* cap applied to
@@ -462,6 +480,8 @@ jobs finish green in Orchestrator with no work done.
 - `references/generating-the-skeleton.md` — Route A (Studio) and Route B (`uip rpa init`) for
   `Main.xaml` + `Framework/`, what 26.10.1 actually produces, and the deltas against this estate
 - `references/evidence-ladder.md` — L1–L4, and why a PASS without a level is not a report
+- `references/finding-uipath-tools.md` — where Studio and UiRobot actually are, the search order,
+  and why "not found" is never reported as "not installed"
 - `references/cli-command-map.md` — the real `uip rpa` command names in 1.204.0, and the
   Studio-IPC vs compiler split
 - `references/non-queue-reframework.md` — the three changes a queue-less process needs

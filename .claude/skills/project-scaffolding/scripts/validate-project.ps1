@@ -74,6 +74,11 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem | Out-Null
 
 $script:Findings = [System.Collections.Generic.List[object]]::new()
 
+# Callee path -> the in_/io_ arguments it declares without a default. `invoke-argument-unbound`
+# reads the callee rather than the caller, and a Framework calls the same leaf from several
+# places, so without this the same file is re-read and re-parsed per call site.
+$script:CalleeArgCache = @{}
+
 function Add-Finding {
     param(
         [ValidateSet('error', 'warning')] [string] $Severity,
@@ -905,6 +910,27 @@ function Test-Project {
                 Where-Object { $_ -notmatch '\.' } |
                 Select-Object -Unique)
 
+            # THROW IS A SPECIAL CASE, and getting it wrong cost a real run.
+            #
+            # Stage 3 wires the Framework to leaf workflows stage 4-5 has not written yet, so it
+            # creates a signature-only stub per leaf: the full _System contract in x:Members, and
+            # a body of a Log Message (Error) AND A THROW. The Throw is load-bearing and stays -
+            # a Log-Message-only stub runs GREEN and does nothing, which is the worse failure.
+            # wiring-the-framework.md, "Wiring before the leaf workflows exist".
+            #
+            # But `Throw` is a substantive activity, so it silenced this rule, and v0.2.4 recorded
+            # that blind spot as a deliberate decision: the stage-3 report's named stub count and
+            # the ledger's `body real` column would be the record instead.
+            #
+            # THAT COMPENSATING CONTROL FAILED. The demo project shipped SIX throwing stubs and
+            # this checker reported 0 warnings on them. Two hand-maintained records are not a
+            # substitute for a check - that is the lesson this whole file exists to encode.
+            #
+            # So the carve-in is on the SHAPE, not on `Throw` generally: a body made of nothing
+            # but logging and/or throwing is a stub. A workflow with real work that also throws is
+            # untouched, which is what keeps the rule from crying wolf on error handling.
+            $throwOnly = @('Throw', 'Rethrow', 'ThrowScope')
+
             # Containers, declarations and no-ops. Everything NOT in here counts as work.
             $inert = @(
                 # containers and XAML plumbing - structure, not work
@@ -918,19 +944,139 @@ function Test-Project {
                 'LogMessage', 'WriteLine', 'Comment', 'CommentOut', 'NoOp', 'Delay', 'Persist'
             )
             $substantive = @($elements | Where-Object { $_ -notin $inert })
+            $realWork = @($substantive | Where-Object { $_ -notin $throwOnly })
 
-            if ($substantive.Count -eq 0) {
-                $what = if ($elements -contains 'LogMessage' -or $elements -contains 'WriteLine') {
-                    'only logging'
+            if ($realWork.Count -eq 0) {
+                $throws = @($substantive | Where-Object { $_ -in $throwOnly }).Count -gt 0
+                $logs = ($elements -contains 'LogMessage' -or $elements -contains 'WriteLine')
+                $what =
+                    if ($throws -and $logs) { 'only a log and a Throw - the stage 3 signature-only stub' }
+                    elseif ($throws) { 'only a Throw - the stage 3 signature-only stub' }
+                    elseif ($logs) { 'only logging' }
+                    elseif ($elements.Count -le 2) { 'an empty body' }
+                    else { 'only containers and annotations' }
+
+                # A throwing stub fails loudly rather than running green, so the consequence
+                # sentence differs - and saying "reports green and performs no work" about a
+                # workflow that throws would be wrong, which is how a rule loses its credibility.
+                $why = if ($throws) {
+                    'That is the correct stage 3 shape and it is expected mid-build - it fails ' +
+                    'loudly rather than running green. It must not survive stage 5: the body is ' +
+                    'replaced and the signature kept. Count it in the stage 3 report and carry ' +
+                    '`body real` = no in Documentation/Leaf_Ledger.md until it is authored.'
                 }
-                elseif ($elements.Count -le 2) { 'an empty body' }
-                else { 'only containers and annotations' }
+                else {
+                    'It compiles, validates, analyzes, packs and RUNS, so a Framework wired to ' +
+                    'it reports green and performs no work. Author the real activity (keep a ' +
+                    'TODO_SELECTOR on the target if capture is still open) rather than leaving ' +
+                    'a Log Message in its place.'
+                }
                 Add-Finding warning 'leaf-body-stub' $name `
-                    ("$rel is a leaf workflow with $what - no activity in it does the step. It " +
-                     'compiles, validates, analyzes, packs and RUNS, so a Framework wired to it ' +
-                     'reports green and performs no work. Author the real activity (keep a ' +
-                     'TODO_SELECTOR on the target if capture is still open) rather than leaving ' +
-                     'a Log Message in its place.')
+                    ("$rel is a leaf workflow with $what - no activity in it does the step. $why")
+            }
+        }
+
+        # --- invoke-argument-unbound -------------------------------------------
+        # An `Invoke Workflow File` that does not pass an argument the callee DECLARES.
+        #
+        # `uip rpa build` validates argument NAMES and TYPES against the callee's x:Members, and
+        # fails when a name is absent or a type mismatches - verified on rpa-tool 1.204.2 over six
+        # scratch projects (v0.2.4). But it PASSES when the caller simply OMITS a declared
+        # argument: the callee runs with that argument at its type default - Nothing for a
+        # reference type, 0, False.
+        #
+        # What that costs, observed: SetTransactionStatus invoked Close and Kill without the
+        # browser element threaded through. Both callees guard on `If in_Browser IsNot Nothing`,
+        # so both became no-ops, the browser was never closed on the failure path, and
+        # `uip rpa build` reported Success. A "Missing argument" build WARNING is the only
+        # signal, and a warning beside a Success line is not read.
+        #
+        # in_ and io_ only. An unbound out_ is the caller legitimately ignoring a result; an
+        # unbound io_ is not, because the value is meant to travel in as well as back.
+        #
+        # ONE MORE TRAP, caught by the `good` fixture: the start-tag pattern must NOT match
+        # `<ui:InvokeWorkflowFile.Arguments>`. `\b` happily matches between `e` and `.`, so the
+        # property element counted as a second activity, every slice ended where the arguments
+        # BEGIN, and the rule reported every binding as missing - firing on correct code, which is
+        # how a rule gets switched off. Hence the `(?=[\s/>])` lookahead: a start tag is followed
+        # by whitespace, `/` or `>`, and a property element never is.
+        $invokeStart = '<(?:[A-Za-z_][\w]*:)?InvokeWorkflowFile(?=[\s/>])'
+        if ($text -match $invokeStart) {
+            # InvokeWorkflowFile cannot nest, so each element's extent runs from its start tag to
+            # the next start tag (or end of file), truncated at its own close tag if there is one.
+            # Slicing this way rather than with a lazy `.*?/>` matters: the first self-closing
+            # CHILD (<InArgument ... />) would otherwise end the match and hide every argument
+            # after it - i.e. the rule would silently stop seeing the bindings it exists to read.
+            $starts = @([regex]::Matches($text, $invokeStart) | ForEach-Object { $_.Index })
+            for ($si = 0; $si -lt $starts.Count; $si++) {
+                $from = $starts[$si]
+                $to = if ($si + 1 -lt $starts.Count) { $starts[$si + 1] } else { $text.Length }
+                $slice = $text.Substring($from, $to - $from)
+                $close = [regex]::Match($slice, '</(?:[A-Za-z_][\w]*:)?InvokeWorkflowFile>')
+                if ($close.Success) { $slice = $slice.Substring(0, $close.Index) }
+
+                # The designer's ViewState dictionaries also use x:Key (IsExpanded, ...). Strip
+                # them so bookkeeping cannot be mistaken for a binding.
+                $slice = $slice -replace '(?s)<sap2010:WorkflowViewStateService\.ViewState>.*?</sap2010:WorkflowViewStateService\.ViewState>', ''
+
+                $fn = [regex]::Match($slice, 'WorkflowFileName="([^"]+)"')
+                if (-not $fn.Success) { continue }
+                $calleeRel = $fn.Groups[1].Value
+
+                # A computed path ("[in_WorkflowName]") cannot be resolved statically. Skipped,
+                # not guessed - and this estate invokes by literal path everywhere.
+                if ($calleeRel -match '[\[\]]' -or $calleeRel -notmatch '(?i)\.xaml$') { continue }
+
+                $calleeFull = Join-Path $abs ($calleeRel -replace '[\\/]', [IO.Path]::DirectorySeparatorChar)
+                if (-not (Test-Path -LiteralPath $calleeFull -PathType Leaf)) {
+                    # `uip rpa build` already fails on a missing callee, loudly and by name, so
+                    # this is not re-reported here.
+                    continue
+                }
+
+                if (-not $script:CalleeArgCache.ContainsKey($calleeFull)) {
+                    $cText = Get-Content -LiteralPath $calleeFull -Raw
+                    $cMembers = [regex]::Match($cText, '<x:Members>(.*?)</x:Members>', 'Singleline')
+                    $cRoot = [regex]::Match($cText, '(?s)^.*?<Activity\b[^>]*>')
+                    $wanted = @()
+                    if ($cMembers.Success) {
+                        $wanted = @([regex]::Matches($cMembers.Groups[1].Value, '<x:Property\b[^>]*?Name="((?:in_|io_)[^"]*)"') |
+                            ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique |
+                            Where-Object {
+                                # Carve out an argument with a DEFAULT: omitting it at the call
+                                # site is then deliberate, not a defect. WF serialises a default
+                                # as an attribute on the root element (`this:<Class>.<arg>="..."`)
+                                # and a designer-set one can also appear as an x:Property.Attributes
+                                # block. LIMIT, stated rather than implied: neither form is
+                                # fixtured against Studio-serialised output, because no XAML this
+                                # repo ships carries an argument default. If a false positive ever
+                                # turns up on a defaulted argument, this is the line to fix.
+                                $arg = $_
+                                -not ($cRoot.Success -and $cRoot.Value -match ([regex]::Escape(".$arg") + '\s*=\s*"')) -and
+                                -not ($cMembers.Groups[1].Value -match
+                                      ('(?s)<x:Property\b[^>]*?Name="' + [regex]::Escape($arg) + '".*?<x:Property\.Attributes>'))
+                            })
+                    }
+                    $script:CalleeArgCache[$calleeFull] = $wanted
+                }
+                $wantedArgs = @($script:CalleeArgCache[$calleeFull])
+                if ($wantedArgs.Count -eq 0) { continue }
+
+                $bound = @([regex]::Matches($slice, 'x:Key="([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+                $unbound = @($wantedArgs | Where-Object { $_ -notin $bound })
+
+                if ($unbound.Count -gt 0) {
+                    Add-Finding warning 'invoke-argument-unbound' $name `
+                        ("$rel invokes $calleeRel without binding " + ($unbound -join ', ') +
+                         # Single-quoted: `u in a double-quoted PowerShell string is a Unicode
+                         # escape sequence, and "`uip rpa build`" does not parse.
+                         ', which that workflow declares. `uip rpa build` reports Success - an ' +
+                         'omitted argument is a "Missing argument" WARNING, not an error - and ' +
+                         'the callee then runs with Nothing / 0 / False. Where the callee guards ' +
+                         'on that argument (If x IsNot Nothing), the whole workflow silently ' +
+                         'becomes a no-op: that is how a browser was left open on the failure ' +
+                         'path with a green build. Bind it, or give it a default in the callee.')
+                }
             }
         }
     }

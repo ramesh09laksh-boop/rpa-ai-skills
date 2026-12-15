@@ -1,0 +1,23 @@
+{
+  "what": "Orchestrator feed, nothing cached, signed in, and the project records 'ask me each time'. Do NOT restore; print the exact question, in words a non-developer can answer.",
+  "role": "Performer",
+  "decision": {
+    "sources": ["https://as.example.internal/tenant/orchestrator_/nuget/v3/index.json"],
+    "login": "LoggedIn",
+    "cache": [],
+    "progressMd": "# UC99 progress\n\n| | Answer |\n|---|---|\n| Package downloads | ask me each time |\n",
+    "exitCode": 0,
+    "contains": [
+      "the configured feed is Orchestrator-hosted",
+      "That needs asking - ONCE, as a standing consent for this project",
+      "Some steps need to download UiPath packages from the company's package server, which signs in with your UiPath account.",
+      "May I do that automatically for this project whenever a package is missing? (yes / ask me each time)",
+      "Record the answer in Documentation/Progress.md",
+      "project.json is written and correct"
+    ],
+    "notContains": [
+      "Running it without asking",
+      "records a standing consent"
+    ]
+  }
+}

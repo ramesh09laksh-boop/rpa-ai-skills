@@ -1,0 +1,21 @@
+{
+  "what": "An earlier session on this PC recorded both paths in the project's AGENTS.md Environment block. A resumed session reads them back instead of searching again.",
+  "tree": [
+    "D_Install/UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe",
+    "D_Install/UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe"
+  ],
+  "agentsMd": "# UC99 project\n\n## Environment\n\n| | |\n|---|---|\n| Folder path | Modern-RAP-Demo |\n| **Studio path** | {WORK}/D_Install/UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe |\n| **UiRobot path** | {WORK}/D_Install/UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe |\n",
+  "args": { "ProjectPath": true },
+  "expect": {
+    "Studio": {
+      "found": true,
+      "pathEndsWith": "D_Install/UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe",
+      "source": "agents-md"
+    },
+    "Robot": {
+      "found": true,
+      "pathEndsWith": "D_Install/UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe",
+      "source": "agents-md"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "what": "The configured sources hold no Orchestrator / Automation Suite feed, so the restore authenticates to nothing. Run it without asking.",
+  "role": "Performer",
+  "decision": {
+    "sources": [
+      "https://api.nuget.org/v3/index.json",
+      "C:\\ProgramData\\UiPath\\Packages"
+    ],
+    "login": "LoggedIn",
+    "cache": [],
+    "exitCode": 0,
+    "contains": [
+      "no Orchestrator / Automation Suite feed among the configured sources",
+      "authenticates to nothing",
+      "Running it without asking"
+    ],
+    "notContains": [
+      "Ask, in these words"
+    ]
+  }
+}

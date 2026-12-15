@@ -31,9 +31,10 @@ independently of the robot's logs (`references/end-to-end-run.md`) and
 contains no activity that does the step. It is a warning mid-build and an **error** under
 `--uat-readiness` / `-UatReadiness`: a stub is honest work in progress and is not shippable.
 
-That rule has one blind spot worth knowing before you lean on it: a stub that *throws* is
-invisible to it, by the same narrowness that keeps it quiet on partial work. See
-*What does not catch a throwing stub*, below — and prefer the throwing stub anyway.
+That rule had one blind spot until v0.2.7: a stub that *throws* was invisible to it, by the same
+narrowness that keeps it quiet on partial work. It is not any more — see
+*The checker counts a throwing stub now*, below. Prefer the throwing stub regardless; that part
+has not changed.
 
 So: **wired** is a statement about `Framework/`. **Done** is a statement about `Framework/`
 *and* the bodies behind it, which is what `Documentation/Leaf_Ledger.md`'s *body real* column
@@ -183,33 +184,44 @@ Authoring a leaf **replaces its body**. The `x:Members` block stays, and so does
 wiring first is cheaper than wiring last. If authoring shows the signature was wrong, change it
 deliberately, in one commit, and let the build enumerate the call sites.
 
-### What does *not* catch a throwing stub — read this before relying on the checker
+### The checker counts a throwing stub now — it did not until v0.2.7
 
-**`validate-project`'s `leaf-body-stub` rule does not fire on this shape.** The rule is
-deliberately narrow — *one* substantive activity silences it — and `Throw` counts as substantive.
-Verified 2026-11-06: the same leaf reported `leaf-body-stub` with a `Log Message`-only body, and
-reported **nothing** once a `Throw` was added beside it.
+**`leaf-body-stub` reports this shape.** It did not between v0.2.4 and v0.2.6, and the history is
+worth keeping, because the reasoning for the `Throw` is unchanged and only the conclusion moved.
 
-That is a known blind spot, not a reason to drop the `Throw`. The trade is deliberate:
+Verified 2026-11-06: the rule is deliberately narrow — *one* substantive activity silences it — and
+`Throw` is substantive, so the same leaf fired the rule with a `Log Message`-only body and fired
+**nothing** once a `Throw` was added beside it. That was recorded as a **deliberate decision**:
+the `Throw` stays regardless, because the trade is not close —
 
 | | `Log Message` only | `Log Message` + `Throw` |
 |---|---|---|
-| `leaf-body-stub` reports it | yes | **no** |
 | A run over it | goes **green**, does nothing | **fails loudly** |
 
-The second row is the one that reaches production, so the `Throw` stays. What it costs is that
-**the checker cannot count your stubs** — so two things must, and neither is optional:
+— and only the first of those reaches production. So the checker would stay silent, and
+`Documentation/Leaf_Ledger.md`'s *body real* column plus the stage 3 report's named stub count
+would be the record instead.
 
-- **`Documentation/Leaf_Ledger.md`** — *body real* reads `no` for every stub
-  (`references/leaf-ledger.md`).
-- **The stage 3 report** — it says how many signature-only stubs it created and names them. See
-  *Report format* below.
+**That compensating control failed in practice.** A demo project shipped **six** throwing stubs
+and the checker reported 0 warnings on them, with both records supposedly covering it. Two
+hand-maintained records are not a substitute for a check — which is the premise of every rule in
+the checker.
 
-None of this makes a stub shippable. At stage 8, `--uat-readiness` / `-UatReadiness` promotes
-`leaf-body-stub` to an **error** — and for a throwing stub the ledger row is what fails the gate
-instead. Do not suppress the rule, and do not park stubs under `Mock*/` or rename them `Mock-*`
-to borrow the declared-mock carve-out: that turns honest work in progress into a silent shipping
-defect (`tests/fixtures/leaf-body-stub/notes.md`).
+So the rule now recognises the **shape**: a body of nothing but logging and/or throwing is a stub.
+`Throw` remains substantive everywhere else, so a leaf with real work that *also* throws — this
+estate's `BusinessRuleException` pattern — is untouched. Both directions are fixtured
+(`bad-throwing-stub`, `good-real-work-that-throws`), because a fix indistinguishable from "`Throw`
+is no longer substantive" would fire on correct error handling in every leaf in the estate.
+
+**The `Throw` still stays, and the two records are still required.** The finding is a *warning*,
+it says so in its own text — *"that is the correct stage 3 shape and it is expected mid-build"* —
+and at stage 8 `--uat-readiness` / `-UatReadiness` promotes it to an **error**, which is where a
+stub stops being work in progress. What has changed is that the stage 3 report and the ledger are
+now **corroborated** rather than trusted alone.
+
+Do not suppress the rule, and do not park stubs under `Mock*/` or rename them `Mock-*` to borrow
+the declared-mock carve-out: that turns honest work in progress into a silent shipping defect
+(`tests/fixtures/leaf-body-stub/notes.md`).
 
 ## Wire in this order
 
@@ -412,6 +424,35 @@ the `<App>_System` workflow **with the arguments that workflow declares**. Nothi
   is the specific smell — it happens when the `Logic/` workflow declares no arguments, so there
   is nothing to call it with. Fix the contract, not the call site.
 
+### One transaction type means **no** `Switch`
+
+**A `Switch` is how you dispatch between two or more types. With one type there is nothing to
+dispatch on, so `Process.xaml` invokes the `<App>_System` workflows directly, in order.**
+
+| Types in the SDD | `Process.xaml` |
+|---|---|
+| **one** | direct invokes, in sequence. **No `Switch`.** No type column |
+| **two or more** | a `Switch` **on a real work-item column** the SDD names, one arm per type |
+
+A single-type `Switch` is worse than redundant, because of what it needs to exist: *something to
+switch on*. There is no type column in the work item — the SDD defines one type — so the arm gets
+keyed on an **invented** column, or on a constant, or on a column repurposed for the job. All
+three are a fiction in the one file whose entire purpose is routing, and all three run green. An
+invented column also trips `config-key-undefined` or simply reads empty at runtime, dispatching to
+the default arm and doing nothing.
+
+The demo flagged a single-type `Switch` as a deviation, correctly, and the rule was nowhere —
+which made it a judgement call per UC. It is not one.
+
+**Two consequences for the stage 3 report and review**, both of which already count arms against
+types:
+
+- *"Arms in `Process.xaml` == transaction types in the SDD"* holds at **one** too: one type, **zero
+  arms**, because there is no `Switch`. Do not read the equality as requiring a `Switch` to count
+  arms in.
+- If a second transaction type is added later, **that** is when the `Switch` arrives, together with
+  the real column it keys on. Adding it early to "save work" is what invents the column.
+
 ### Transaction types come from the SDD, never from the test data
 
 The transaction types, and which work-item columns each one reads, are **business definitions**.
@@ -509,7 +550,7 @@ here rather than in the checklist.
 | `InitAllSettings.xaml` | Still stock (unless the SDD chose JSON config) | Edited to "just add one key" — the key belongs in the workbook, not the reader |
 | `GetTransactionData.xaml` | A real source call, and the 0-transaction guard | A `Log Message` where `Get Transaction Item` was. Yields `Nothing` on call 1, `Main` goes straight to End, job green, 0 transactions |
 | `InitAllApplications.xaml` | One `<App>-Login.xaml` invoke per application the SDD names | Empty, with the login moved into `Process.xaml` — then it re-authenticates per transaction. (UC81 does this deliberately; it is a decision, not a default) |
-| `Process.xaml` | A `Switch` on the transaction type, one arm per SDD type | An inline `If` about business meaning, or a UI activity directly in the file |
+| `Process.xaml` | With 2+ SDD types, a `Switch` on a **real** work-item column, one arm per type. With **one** type, direct invokes and **no `Switch`** | An inline `If` about business meaning, a UI activity directly in the file, or a single-type `Switch` keyed on an invented column |
 | `SetTransactionStatus.xaml` | Business vs Application mapped from the classifier; retry and circuit-breaker counters intact | Queue calls removed **along with** the counters, when going queue-less. The circuit breaker goes with them, silently |
 | `CloseAllApplications.xaml` | Closes everything `InitAllApplications` opened, in reverse, **bound to `in_<App>Element`** | Closes one application and leaves the rest. The next run's idempotent-login probe then finds a half-open session. Or: a card with no `InUiElement`, which closes whichever window matched first — possibly the operator's |
 | `KillAllProcesses.xaml` | Force-closes the same set, by the same instance, guarded on `IsNot Nothing` | Empty, or `KillProcess chrome` — which takes down any other automation on the runner. Or unguarded, so the first-pass invocation force-closes a stranger's window |
@@ -544,13 +585,14 @@ not, so the stage is reportable only once each block can be filled in.
   `CloseAllApplications` / killed in `KillAllProcesses`. Report the three numbers side by side —
   a mismatch leaks a session, and only the comparison shows it.
 - Arms in `Process.xaml` **vs** transaction types in the SDD. Fewer arms means a type falls
-  through; more means one was invented.
+  through; more means one was invented. **One type means zero arms** — there is no `Switch` at all,
+  so report it as *"1 type, direct invokes, no Switch"* rather than as a missing arm.
 
 **3. The level reached, with the command verbatim.** L1 `validate-project`, L2
 `uip rpa validate` + `build`, L2b `uip rpa pack`, L3 Studio's Error List. A sources run is
 **L3 at most** and is never reported as L4-local or L4. Also: how many signature-only stubs the
-stage created, and their names — the checker cannot count them (see *What does not catch a
-throwing stub*).
+stage created, and their names — **reconciled against `leaf-body-stub`**, which reports them too as
+of v0.2.7 (see *The checker counts a throwing stub now*). Three records that must agree.
 
 **4. The 0-transaction guard status**, which is one of exactly two things:
 
@@ -574,10 +616,15 @@ throwing stub*).
 - [ ] Every leaf the Framework dispatches to **exists**, with the full `_System` signature. A
       stub body is a `Log Message` **and a `Throw`**, never a `Log Message` alone
 - [ ] Every stub is counted in the stage 3 report **and** carries *body real* = `no` in
-      `Documentation/Leaf_Ledger.md`. `leaf-body-stub` does not see a throwing stub, so these are
-      the only records of it
-- [ ] No `leaf-body-stub` finding on a workflow the Framework dispatches to. A wired Framework
-      over stub bodies is a skeleton, not a process
+      `Documentation/Leaf_Ledger.md`. `leaf-body-stub` now reports a throwing stub too, so the
+      three records must **agree** — a count that disagrees with the checker is the signal
+- [ ] Every `leaf-body-stub` finding at this stage is a **stub you created and counted**. One on a
+      workflow you thought was authored is the finding that matters. A wired Framework over stub
+      bodies is a skeleton, not a process
+- [ ] No `invoke-argument-unbound` finding. Stage 3 writes the call sites, so this is the stage
+      that introduces them: a callee argument the call does not bind leaves the callee running on
+      `Nothing`, and `uip rpa build` reports Success — `references/silent-failure-traps.md`,
+      *Invoking a workflow*
 - [ ] **The application instance is threaded**: `<App>-Open` publishes `OutUiElement`, `Main.xaml`
       holds it, every downstream card binds `InUiElement`, and both shutdown workflows close
       **that** instance under an `IsNot Nothing` guard. No `card-instance-unbound` finding

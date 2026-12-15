@@ -1,0 +1,15 @@
+{
+  "what": "Everything ready, but the start page needs a login. Open it, then pause ONCE - and never ask for a password.",
+  "browserInstalled": true,
+  "nativeHost": true,
+  "allowedIds": ["ndmegdjihnhfmljjoaiimbipfhodnbgf","panimgephjhgjkfloepibbdmodkigmhk"],
+  "installedExtensionId": "ndmegdjihnhfmljjoaiimbipfhodnbgf",
+  "disableReasons": [],
+  "captureSmokeTest": "yes",
+  "loginRequired": "yes",
+  "startUrl": "https://portal.example.internal/signin",
+  "decision": "ready-pause-for-login",
+  "exitCode": 1,
+  "says": ["Please log in on the page I've opened", "with the robot's account (not an admin account)", "/start next", "never ask you to type a password"],
+  "neverSays": ["not installed", "password:"]
+}
