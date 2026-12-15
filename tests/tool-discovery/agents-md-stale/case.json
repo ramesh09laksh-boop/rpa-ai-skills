@@ -1,0 +1,26 @@
+{
+  "what": "AGENTS.md records a path that no longer exists, because the install moved. It must be stepped over with a note and the search must continue - never fatal, never trusted.",
+  "tree": [
+    "ProgramFiles/UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe",
+    "ProgramFiles/UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe",
+    "ProgramFiles/UiPath/Studio/placeholder.txt"
+  ],
+  "roots": { "ProgramFiles": "{WORK}/ProgramFiles" },
+  "agentsMd": "# UC99 project\n\n## Environment\n\n| | |\n|---|---|\n| **Studio path** | {WORK}/ProgramFiles/UiPath/Studio/UiPath.Studio.exe |\n| **UiRobot path** | {WORK}/ProgramFiles/UiPath/Studio/UiRobot.exe |\n",
+  "args": { "ProjectPath": true },
+  "expect": {
+    "Studio": {
+      "found": true,
+      "pathEndsWith": "UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe",
+      "source": "known-layout",
+      "messageContains": ["AGENTS.md records", "which no longer exists - the install moved."],
+      "messageNotContains": ["not installed"]
+    },
+    "Robot": {
+      "found": true,
+      "pathEndsWith": "UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe",
+      "source": "beside-studio",
+      "messageContains": ["AGENTS.md records"]
+    }
+  }
+}

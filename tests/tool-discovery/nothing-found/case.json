@@ -1,0 +1,35 @@
+{
+  "what": "Nothing is installed anywhere. The report must say 'not found', name every source it checked, and ask for the path - and must never say 'not installed'.",
+  "tree": [
+    "ProgramFiles/placeholder.txt"
+  ],
+  "roots": { "ProgramFiles": "{WORK}/ProgramFiles" },
+  "expect": {
+    "Studio": {
+      "found": false,
+      "messageContains": [
+        "UiPath Studio not found.",
+        "Checked:",
+        "the -StudioPath parameter",
+        "the UIPATH_STUDIO_PATH environment variable",
+        "the project's AGENTS.md Environment block",
+        "a running Studio (uip rpa instances list)",
+        "the registry uninstall entries",
+        "PATH (Get-Command)",
+        "the known install layouts",
+        "If it is installed, give me the path, or set UIPATH_STUDIO_PATH."
+      ],
+      "messageNotContains": ["not installed", "is not installed"]
+    },
+    "Robot": {
+      "found": false,
+      "messageContains": [
+        "UiRobot not found.",
+        "Checked:",
+        "the Windows service list",
+        "If it is installed, give me the path, or set UIPATH_ROBOT_PATH."
+      ],
+      "messageNotContains": ["not installed", "is not installed"]
+    }
+  }
+}

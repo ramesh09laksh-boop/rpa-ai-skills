@@ -1,0 +1,26 @@
+{
+  "what": "The UiPathPlatform layout with two versions installed side by side. Newest must win, and the other must be reported as present rather than hidden.",
+  "tree": [
+    "ProgramFiles/UiPathPlatform/Studio/26.0.204-cloud.25540/UiPath.Studio.exe",
+    "ProgramFiles/UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe",
+    "ProgramFiles/UiPathPlatform/Robot/26.0.204-cloud.25540/UiRobot.exe",
+    "ProgramFiles/UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe"
+  ],
+  "roots": { "ProgramFiles": "{WORK}/ProgramFiles" },
+  "expect": {
+    "Studio": {
+      "found": true,
+      "pathEndsWith": "UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe",
+      "source": "known-layout",
+      "version": "27.0.207-cloud.26361",
+      "alternatives": 1
+    },
+    "Robot": {
+      "found": true,
+      "pathEndsWith": "UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe",
+      "source": "beside-studio",
+      "version": "27.0.207-cloud.26361",
+      "alternatives": 1
+    }
+  }
+}

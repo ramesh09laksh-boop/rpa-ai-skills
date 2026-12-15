@@ -1,0 +1,40 @@
+{
+  "what": "-StudioPath / -RobotPath win over the environment variable, the registry, a running process and the known layouts, all of which point somewhere else.",
+  "tree": [
+    "ProgramFiles/UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe",
+    "ProgramFiles/UiPathPlatform/Robot/27.0.207-cloud.26361/UiRobot.exe",
+    "Elsewhere/UiPath/Studio/UiPath.Studio.exe",
+    "Elsewhere/UiPath/Studio/UiRobot.exe",
+    "D_Install/UiPath/Studio/UiPath.Studio.exe",
+    "D_Install/UiPath/Studio/UiRobot.exe"
+  ],
+  "roots": { "ProgramFiles": "{WORK}/ProgramFiles" },
+  "env": {
+    "UIPATH_STUDIO_PATH": "{WORK}/Elsewhere/UiPath/Studio/UiPath.Studio.exe",
+    "UIPATH_ROBOT_PATH": "{WORK}/Elsewhere/UiPath/Studio/UiRobot.exe"
+  },
+  "registry": [
+    { "DisplayName": "UiPath Studio", "InstallLocation": "{WORK}/Elsewhere/UiPath" },
+    { "DisplayName": "UiPath Robot", "InstallLocation": "{WORK}/Elsewhere/UiPath" }
+  ],
+  "processByName": {
+    "UiPath.Studio": ["{WORK}/Elsewhere/UiPath/Studio/UiPath.Studio.exe"],
+    "UiRobot": ["{WORK}/Elsewhere/UiPath/Studio/UiRobot.exe"]
+  },
+  "args": {
+    "StudioPath": "{WORK}/D_Install/UiPath/Studio/UiPath.Studio.exe",
+    "RobotPath": "{WORK}/D_Install/UiPath/Studio/UiRobot.exe"
+  },
+  "expect": {
+    "Studio": {
+      "found": true,
+      "pathEndsWith": "D_Install/UiPath/Studio/UiPath.Studio.exe",
+      "source": "parameter"
+    },
+    "Robot": {
+      "found": true,
+      "pathEndsWith": "D_Install/UiPath/Studio/UiRobot.exe",
+      "source": "parameter"
+    }
+  }
+}

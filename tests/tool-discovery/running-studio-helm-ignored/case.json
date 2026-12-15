@@ -1,0 +1,25 @@
+{
+  "what": "`uip rpa instances list` reports the CLI's own headless Helm backend. That is not UiPath Studio and must not be reported as it.",
+  "tree": [
+    "ProgramFiles/UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe",
+    "Helm/1.204.2-win32-x64/UiPath.Studio.Helm.exe"
+  ],
+  "roots": { "ProgramFiles": "{WORK}/ProgramFiles" },
+  "instances": [
+    { "ProcessId": 43540, "ProjectDirectory": "(none)", "ExecutionStatus": "Available" }
+  ],
+  "processPaths": {
+    "43540": "{WORK}/Helm/1.204.2-win32-x64/UiPath.Studio.Helm.exe"
+  },
+  "expect": {
+    "Studio": {
+      "found": true,
+      "pathEndsWith": "UiPathPlatform/Studio/27.0.207-cloud.26361/UiPath.Studio.exe",
+      "source": "known-layout",
+      "messageContains": [
+        "UiPath.Studio.Helm.exe",
+        "which is not UiPath.Studio.exe - skipped."
+      ]
+    }
+  }
+}
