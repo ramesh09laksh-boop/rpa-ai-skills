@@ -52,6 +52,16 @@ The symptoms are written as they actually present, which is usually **not** as t
 | `InitAllSettings` fails at startup on an `Assets` row | The Orchestrator asset does not exist yet | Create the asset, or suppress `assets-parity` **with a written reason** — the `security` skill; the `project-scaffolding` skill, `references/suppressing-a-rule.md` |
 | A monthly/periodic step never ran, and nothing complained | A once-per-period gate fires exactly once and has no recovery | Gate on "on or after the due point, and not already done" — `silent-failure-traps.md` |
 
+## Finding Studio and the robot
+
+| Symptom | Cause | Fix / where |
+|---|---|---|
+| *"Studio is not installed"* on a PC where it **is** — sometimes with Studio open on screen | A fixed list of install paths was checked and missed. `preflight` tested three paths under `...\UiPath\Studio\`; the install was `...\UiPathPlatform\Studio\27.0.207-cloud.26361\`. **A missed path is not an absent product** | `find-uipath-tools.ps1` asks the machine and names the source that answered. It reports *"not found. Checked: …"* and asks — never *"not installed"*. The `project-scaffolding` skill, `scripts/find-uipath-tools.ps1` |
+| `UiRobot execute` → the path from a doc or an earlier session does not exist | The install **moves**: with the install type, with the version, and across the old `UiPath\Studio\` and new `UiPathPlatform\<product>\<version>\` layouts. Three observations a month apart, three different paths, and the first is now an empty directory | Never a literal. `$UiRobot = (Find-UiPathRobot).Path`, or the line `preflight` prints — `end-to-end-run.md` → *Where `$UiRobot` comes from* |
+| UiPath is installed on another drive or in a custom folder (`D:\Install\...`) and nothing finds it | No default-path list can cover it, and scanning drives is not an option — users here run from network-mapped `U:\` | Set **`UIPATH_STUDIO_PATH` / `UIPATH_ROBOT_PATH`** once for the PC, or pass `-StudioPath` / `-RobotPath`. Either accepts the executable **or a folder to search** |
+| **A wall of red `NativeCommandError` from a `uip` command that actually worked** | `uip` writes timing lines such as `[perf] process enumeration…` to **stderr**. Windows PowerShell 5.1 renders any native stderr as a terminating-looking error record. **This is noise, not failure** | Read **stdout only** (`… 2>$null`) and key the outcome on the parsed JSON or the exit code — never on stderr being non-empty. Every script in this repo does this; if you are reading `uip` output by hand, do the same |
+| `uip rpa instances list` reports a running Studio that is not on screen | It lists the CLI's **own headless Studio** (`UiPath.Studio.Helm.exe`, under `%LOCALAPPDATA%\UiPath\Helm\`), which `uip rpa run` provisions for itself, indistinguishably from a real instance | Check the image name before believing it: `(Get-Process -Id <pid>).Path`. `preflight` says so explicitly now — *"the CLI provisions its own headless Studio, and UiPath Studio itself is NOT running"* |
+
 ## Tooling and the repo
 
 | Symptom | Cause | Fix / where |

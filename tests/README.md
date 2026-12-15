@@ -1,12 +1,68 @@
 # `tests/` — proof that the checks still work
 
-Two suites, two runners. Both are pure PowerShell, change nothing outside a temp directory, and
-authenticate to nothing — so both run in CI and both are always safe to run by hand.
+Three suites, three runners. All are pure PowerShell, change nothing outside a temp directory, and
+authenticate to nothing — so all three run in CI and all three are always safe to run by hand.
 
 ```powershell
 pwsh -NoProfile -File tests/run-fixtures.ps1        # every validate-project rule still fires
 pwsh -NoProfile -File tests/run-capture-pin.ps1     # set-capture-pin pins the right projects
+pwsh -NoProfile -File tests/run-tool-discovery.ps1  # find-uipath-tools finds it, wherever it is
 ```
+
+**Which suite does a new fixture belong to?** `run-fixtures.ps1` asserts **one directory per
+`validate-project` rule**, both ways, and fails on any directory that is not a rule — so a fixture
+for a different script lands there as an orphan rule. That is why there are three runners rather
+than one, and why a fourth script needing fixtures gets a fourth runner rather than a folder under
+`fixtures/`.
+
+## `run-tool-discovery.ps1` — the install is not where the list said
+
+`find-uipath-tools.ps1` replaced three hard-coded paths that, on a PC with Studio installed and
+running, produced *"Studio is not installed"* and stopped a build two stages short of L3.
+
+So **every case asserts the source, not just the path.** "It found something" is not the
+assertion: discovery that fell through to a lucky known layout when the environment variable
+should have answered is wrong in a way that only surfaces on the next machine, where the known
+layout is absent.
+
+The machine is faked behind the one seam the script was built with — a context object holding a
+scriptblock per outside call (the environment, `uip rpa instances list`, `Get-Process`,
+`Win32_Service`, the registry uninstall keys, `Get-Command`, and the roots for the layout search).
+**The filesystem is not faked**: each case materialises a real tree of 0-byte placeholder
+executables, and the layout walking, numeric version sort and beside-Studio derivation run against
+it for real. The part that was wrong was the layout logic, and a stubbed `Test-Path` would assert
+nothing about it. Because the *roots* are stubbed too, no case can pass by finding the host's own
+UiPath install.
+
+```
+tests/tool-discovery/
+  old-layout/                      UiPath\Studio\ with both exes; Robot comes from beside-Studio
+  platform-layout-two-versions/    UiPathPlatform\<product>\<version>\, two versions — newest wins
+  custom-root-registry/            a custom root found via an InstallLocation, no drive scan
+  custom-root-envvar/              the same root via UIPATH_STUDIO_PATH, pointing at the PARENT folder
+  parameter-overrides-everything/  every other source armed and pointing elsewhere; the parameter wins
+  nothing-found/                   the exact "not found, checked …" wording, and never "not installed"
+  running-studio-helm-ignored/     instances list reports the CLI's own Helm backend — not Studio
+  robot-service-platform-27/       `UiPath RobotJS Service`, where the string "UiRobot" never appears
+  agents-md-recorded/              source 3: a path an earlier session recorded, read back
+  agents-md-stale/                 the same, gone stale — noted, stepped over, never fatal
+```
+
+Each case is a `case.json` (the fake machine and what to expect) plus a `notes.md` saying what it
+is for; **both are required** and a case missing either fails the run. Paths inside a case are
+written with a `{WORK}` token for the materialised tree, so a fixture reads as a path rather than
+relying on what looks relative.
+
+The last four cases came from **running the script on a real machine**, not from reasoning about
+it — the Helm instance and the 27.0 service naming each falsified a line of the specification.
+`running-studio-helm-ignored/notes.md` and `robot-service-platform-27/notes.md` have the detail.
+`custom-root-registry/notes.md` records the matching honest limit: on that machine the registry
+source finds the `UiPath Platform` entry and gets **no path** from it, so the suite proves the
+source works, not that it would have saved that PC.
+
+Verified non-vacuous the way this directory asks: breaking the newest-first sort (deleting
+`-Descending`) fails 4 assertions in `platform-layout-two-versions` and nothing else, and restoring
+it returns the run to 84 passed.
 
 ## `run-capture-pin.ps1` — and why it is not under `fixtures/`
 

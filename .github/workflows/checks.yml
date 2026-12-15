@@ -80,6 +80,29 @@ jobs:
         run: |
           ./tests/run-capture-pin.ps1
 
+  tool-discovery:
+    name: Studio and UiRobot are found wherever they are installed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # A missed install path was reported to a person as "Studio is not installed", on a PC
+      # where it was running, and a build stopped two stages short of L3. So every case asserts
+      # WHICH SOURCE answered, not just that something was found: falling through to a lucky
+      # known layout when the environment variable should have answered is wrong in a way that
+      # only shows up on the next machine.
+      #
+      # This runs on Linux even though UiPath is Windows-only, and that is fine: everything
+      # platform-specific (the registry, Win32_Service, Get-Process, `uip`) is behind the
+      # context seam and stubbed per case. What runs for real is the directory walking and the
+      # numeric version sort, which is the part that was wrong. Fixtures are written with `/`
+      # and normalised to the platform separator - on Linux a literal `\` is part of a file
+      # name, not a separator.
+      - name: Every source answers, and "not found" is never "not installed"
+        shell: pwsh
+        run: |
+          ./tests/run-tool-discovery.ps1
+
   commands:
     name: slash commands are generated, not hand-edited
     runs-on: ubuntu-latest

@@ -110,16 +110,30 @@ it. Create this block at stage 2 and keep it current:
 | Package feed        | the feed this folder uses — <name or URL> |
 | Environment         | TST  ·  production is <folder path>, separate approval required |
 | uip login           | `uip login --authority <host> --tenant <tenant> --profile <tst|prd>` |
-| **UiRobot path**    | C:\Program Files\UiPath\Studio\UiRobot.exe |
+| **Studio path**     | found by preflight — `<path>` (`<version>`, via `<source>`) |
+| **UiRobot path**    | found by preflight — `<path>` (`<version>`, via `<source>`) |
 | **Robot user**      | <DOMAIN\account the robot service runs as> |
 | **Robot connected to Orchestrator?** | yes / no — asked, not probed |
 ```
 
-The last three are what an **L4-local** run needs, and they are **asked for once, together**, at
-the start of stage 7b — not one question per step. Without the folder path a credential asset has
-nowhere to resolve from; without knowing whether the robot is connected at all, an asset failure
-is unreadable. `UiRobot` has no status verb and `connect`/`disconnect` rebind the machine's robot
-service, so this is a question, not a probe. The `standards` skill,
+**The two path rows say "found by preflight", never a default path.** This row used to read
+`C:\Program Files\UiPath\Studio\UiRobot.exe`, which was correct on one machine on one day — and an
+*empty directory* the next, the robot having moved to `...\UiPathPlatform\Robot\<version>\`
+overnight. A plausible default in a template is worse than a blank: it gets copied, it looks
+answered, and when it is wrong the symptom is *"UiRobot is not installed"*. Fill both rows from
+`preflight`'s own output — path, version **and which source found it** — and re-run discovery
+rather than trusting the row if anything about the machine changed. The `project-scaffolding`
+skill, `scripts/find-uipath-tools.ps1`.
+
+Recording them is not bookkeeping: discovery **reads these rows back** as one of its sources, so a
+resumed session on the same PC skips the search entirely.
+
+The last three rows are what an **L4-local** run needs, and they are **asked for once, together**,
+at the start of stage 7b — not one question per step. Without the folder path a credential asset
+has nowhere to resolve from; without knowing whether the robot is connected at all, an asset
+failure is unreadable. `UiRobot` has no status verb and `connect`/`disconnect` rebind the machine's
+robot service, so *that* is a question, not a probe — unlike the **paths** above, which are
+discovered and must not be asked for until discovery has failed. The `standards` skill,
 `references/end-to-end-run.md` Part 0.
 
 **Non-secret facts only.** Names, hosts, paths, accounts, folder paths. **Never** a password,

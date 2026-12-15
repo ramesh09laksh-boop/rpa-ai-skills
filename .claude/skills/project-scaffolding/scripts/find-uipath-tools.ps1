@@ -367,15 +367,18 @@ function Get-UiPathKnownLayoutCandidate {
     $roots = $Context.Roots
     $globs = [System.Collections.Generic.List[string]]::new()
 
+    # Built with nested Join-Path rather than embedded backslashes: UiPath only installs on
+    # Windows, but this suite's fixtures run on the Linux CI runner, where a literal `\` is part
+    # of a FILE NAME rather than a separator and every layout silently stops matching.
     foreach ($root in @($roots.ProgramFiles, $roots.ProgramFilesX86)) {
         if (-not $root) { continue }
         # New layout: UiPathPlatform\<product>\<version>\
-        $globs.Add((Join-Path $root "UiPathPlatform\$($Spec.ProductFolder)\*"))
+        $globs.Add((Join-Path (Join-Path (Join-Path $root 'UiPathPlatform') $Spec.ProductFolder) '*'))
         # Old layout: UiPath\Studio\ -- Studio and UiRobot together
-        $globs.Add((Join-Path $root 'UiPath\Studio'))
+        $globs.Add((Join-Path (Join-Path $root 'UiPath') 'Studio'))
     }
     if ($roots.LocalAppData) {
-        $globs.Add((Join-Path $roots.LocalAppData 'Programs\UiPath\Studio'))
+        $globs.Add((Join-Path (Join-Path (Join-Path $roots.LocalAppData 'Programs') 'UiPath') 'Studio'))
     }
 
     $found = [System.Collections.Generic.List[string]]::new()
@@ -511,7 +514,7 @@ function Resolve-UiPathTool {
             # the version folder in the path, which is where the new layout keeps it anyway.
             # The LAST match, not the first -- the version folder is the one nearest the
             # executable, and any directory above it may happen to start with digits and a dot.
-            $m = @([regex]::Matches($Path, '\\(\d+\.\d+[\w.\-]*)\\'))
+            $m = @([regex]::Matches($Path, '[\\/](\d+\.\d+[\w.\-]*)[\\/]'))
             if ($m.Count -gt 0) { $version = $m[-1].Groups[1].Value }
         }
         [pscustomobject]@{

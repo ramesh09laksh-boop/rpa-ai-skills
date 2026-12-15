@@ -80,10 +80,28 @@ function Add-Result([string] $CaseName, [string] $Assertion, [bool] $Pass, [stri
 
 # {WORK} is the case's materialised tree. Every path in a case.json is written with it, so a
 # fixture reads as a path and nothing has to be inferred from whether a string looks relative.
+#
+# Separators are normalised to the PLATFORM's, not to `\`. UiPath installs on Windows only, but
+# this suite runs on the Linux CI runner, where `\` is an ordinary character in a file name --
+# write `ProgramFiles\UiPath` there and you create one file with a backslash in its name, every
+# Test-Path misses, and all ten cases fail for a reason that has nothing to do with the code.
+# Fixtures are therefore written with `/` and converted here.
+$script:Sep = [string] [IO.Path]::DirectorySeparatorChar
+
+# Every separator, whichever way it was written, becomes the platform's. Note that `\` is not
+# special in a .NET replacement string (only `$` is), so this is safe on Windows too.
+function ConvertTo-PlatformPath {
+    param([string] $Text)
+    if ($null -eq $Text) { return $null }
+    $Text -replace '[\\/]', $script:Sep
+}
+
 function Expand-Token {
     param([string] $Text, [string] $Work)
     if ($null -eq $Text) { return $null }
-    ($Text -replace '\{WORK\}', $Work) -replace '/', '\'
+    # .Replace, not -replace: the substituted value is a filesystem path, and `$` in a -replace
+    # REPLACEMENT string is a capture-group reference.
+    ConvertTo-PlatformPath ($Text.Replace('{WORK}', $Work))
 }
 
 function Get-CaseProp {
@@ -110,7 +128,7 @@ try {
         $work = Join-Path $tempRoot $name
         New-Item -ItemType Directory -Path $work -Force | Out-Null
         foreach ($rel in @(Get-CaseProp $cfg 'tree' @())) {
-            $full = Join-Path $work ($rel -replace '/', '\')
+            $full = Join-Path $work (ConvertTo-PlatformPath $rel)
             New-Item -ItemType Directory -Path (Split-Path -Parent $full) -Force | Out-Null
             # 0 bytes on purpose: no VersionInfo, so the version has to come from the path, which
             # is what the real new-layout install makes it do anyway.
@@ -209,8 +227,8 @@ try {
             if ($wantFound) {
                 $wantEnds = [string] (Get-CaseProp $want 'pathEndsWith' '')
                 if ($wantEnds) {
-                    $normalised = ([string] $got.Path) -replace '/', '\'
-                    $wantNorm = $wantEnds -replace '/', '\'
+                    $normalised = ConvertTo-PlatformPath ([string] $got.Path)
+                    $wantNorm = ConvertTo-PlatformPath $wantEnds
                     $ok = $normalised.EndsWith($wantNorm, [StringComparison]::OrdinalIgnoreCase)
                     Add-Result $name "$product path" $ok `
                         $(if ($ok) { $wantNorm } else { "expected to end with '$wantNorm', got '$normalised'" })

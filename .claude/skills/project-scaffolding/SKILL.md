@@ -27,10 +27,29 @@ pwsh -NoProfile -File scripts/preflight.ps1 -ProjectPath <project-dir>
 
 It checks Node 22.20+, git and GitHub auth (the skills repo is private), PowerShell 7,
 **.NET SDK 8.0**, `uip` and its login, **the official `uipath-rpa` skill**, Studio **and whether
-an instance has the project open**, the `UiPath.UIAutomation` 26.10.4 capture pin, that the
-Swisscom libraries actually restore from your feed, and a capture smoke test. Pass `-NoProfile`
-if you invoke the `.ps1` directly — a slow or prompting PowerShell profile makes it look like it
-has hung.
+an instance has the project open**, **UiRobot**, the `UiPath.UIAutomation` 26.10.4 capture pin,
+that the Swisscom libraries actually restore from your feed, and a capture smoke test. Pass
+`-NoProfile` if you invoke the `.ps1` directly — a slow or prompting PowerShell profile makes it
+look like it has hung.
+
+### Finding Studio and UiRobot — `scripts/find-uipath-tools.ps1`
+
+**A missed install path is not an absent product, and must never be reported as one.** Preflight
+used to test three fixed paths under `...\UiPath\Studio\`; on a PC with Studio at
+`C:\Program Files\UiPathPlatform\Studio\27.0.207-cloud.26361\` — a layout this repo had already
+recorded — that produced *"Studio is not installed"*, and a build stopped two stages short of
+**L3** over it. One shared discovery function now answers "where is it?" for preflight,
+`report-execution-log.ps1` and anything else needing a path: it asks the machine in trust order
+and **reports which source answered**, never scans whole drives, and when nothing answers says
+*"not found. Checked: …"* and asks.
+
+```bash
+pwsh -NoProfile -File scripts/find-uipath-tools.ps1 [-Json] [-ProjectPath <dir>]
+. scripts/find-uipath-tools.ps1 ; $UiRobot = (Find-UiPathRobot).Path    # dot-sourced
+```
+
+Record path, version **and source** in the project's `AGENTS.md` Environment block and
+`Progress.md` — that is what lets a resumed session skip the search.
 
 **Preflight reports the capture pin; `scripts/set-capture-pin.ps1` / `.sh` fixes it.** The split
 is deliberate — preflight changes nothing, and other documents rely on that. The fix sets both
@@ -462,6 +481,8 @@ jobs finish green in Orchestrator with no work done.
 - `references/generating-the-skeleton.md` — Route A (Studio) and Route B (`uip rpa init`) for
   `Main.xaml` + `Framework/`, what 26.10.1 actually produces, and the deltas against this estate
 - `references/evidence-ladder.md` — L1–L4, and why a PASS without a level is not a report
+- `references/finding-uipath-tools.md` — where Studio and UiRobot actually are, the search order,
+  and why "not found" is never reported as "not installed"
 - `references/cli-command-map.md` — the real `uip rpa` command names in 1.204.0, and the
   Studio-IPC vs compiler split
 - `references/non-queue-reframework.md` — the three changes a queue-less process needs

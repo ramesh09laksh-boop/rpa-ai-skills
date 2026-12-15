@@ -22,9 +22,31 @@ anyone.
 
 All commands below were taken from `--help` on this machine. `uip` commands: 2026-10-26, against
 **rpa-tool 1.204.2** and **orchestrator-tool 1.204.0**. `UiRobot` commands: **2026-11-03**,
-against **UiRobot 24.10.25** at `C:\Program Files\UiPath\Studio\UiRobot.exe`. Re-run `--help`
+against **UiRobot 24.10.25** — *observed at* `C:\Program Files\UiPath\Studio\UiRobot.exe`, which
+is **history, not an instruction**; see *Where `$UiRobot` comes from* below. Re-run `--help`
 before relying on a flag, and check `uip tools list` — the tools version independently of the
 `uip` host.
+
+### Where `$UiRobot` comes from
+
+**Every `UiRobot` command in this file is written `& $UiRobot …`, and `$UiRobot` is always
+discovered, never typed.** One line sets it:
+
+```powershell
+. <project-scaffolding skill>/scripts/find-uipath-tools.ps1
+$UiRobot = (Find-UiPathRobot).Path     # or: preflight reports it, with the source that found it
+```
+
+Discovery asks the machine — a running process, the Robot Windows service, the registry uninstall
+entries, then the known layouts newest-version-first — and reports *which source answered*. It
+never scans whole drives, and when it finds nothing it says *"not found. Checked: …"* and asks for
+the path. It does **not** say "not installed": that claim, made from three missing hard-coded
+paths, stopped a real run two stages short of L3.
+
+This file is the reason the rule exists. Every literal install path below is a **dated
+observation** of where the robot was on a particular machine on a particular day — and the two
+observations a day apart do not agree, because the install moved overnight. Read them as evidence
+that the path moves, which is the opposite of reading them as the path.
 
 **Part 1 has since been run, and `--help` was not enough.** Seven `UiRobot execute` runs on
 2026-11-04 corrected the `--input` quoting this file had transcribed from the help text, and
@@ -34,7 +56,7 @@ before quoting any of it as fact.
 
 ---
 
-## Part 0 — four facts to ask for once, and record
+## Part 0 — three facts to ask for once, one to discover, and all four recorded
 
 **Ask once, together, at the start — not one question per step.** Record the answers in the
 project's own `AGENTS.md` **Environment** block, which is a committed file, so **non-secret facts
@@ -42,7 +64,7 @@ only**:
 
 | Fact | Example | Why it is needed |
 |---|---|---|
-| **UiRobot install path** | `C:\Program Files\UiPath\Studio\UiRobot.exe` | It ships beside Studio, but the path moves with the install type (per-machine vs per-user) and the version. Do not guess it |
+| ~~**UiRobot install path**~~ — **do not ask. Discover it.** | `preflight` prints it with its version and the source that found it | It ships beside Studio in the old layout and in its own `Robot\<version>\` folder in the new one, and it moves with the install type and the version. It was `C:\Program Files\UiPath\Studio\` on 2026-11-04 and an **empty directory** on 2026-11-05. That is not a question for a person who has no way to know the answer — `find-uipath-tools.ps1` reads it off the machine. Ask **only** once discovery has reported *"not found. Checked: …"* |
 | **Orchestrator folder** | `Modern/RAP-Demo` | Passed to the robot so the credential asset resolves. Without it the asset lookup has no folder to look in |
 | **Robot user** | the Windows account the robot service runs as | Decides whose desktop session, whose browser profile and whose extension the run uses — the usual cause of "works for me" |
 | **Is the robot connected to the Automation Suite Orchestrator?** | yes / no | If **no**, an asset cannot resolve at all and `--folder` cannot mean anything. Say so up front rather than discovering it in an error |
@@ -99,9 +121,16 @@ credential asset resolve. So:
 
 ```powershell
 # PowerShell. RUN, 7 times, 2026-11-04. This exact quoting.
+. <project-scaffolding skill>/scripts/find-uipath-tools.ps1
+$UiRobot = (Find-UiPathRobot).Path     # never a literal path - see above
+
 $pkg = "$env:TEMP\uc01-l4local\DEMO-UC01.GoogleSearchHelloWorld.1.0.0.nupkg"
-& "C:\Program Files\UiPath\Studio\UiRobot.exe" execute --file $pkg --input '{"in_ENV":"TST"}'
+& $UiRobot execute --file $pkg --input '{"in_ENV":"TST"}'
 ```
+
+> The 2026-11-04 runs resolved `$UiRobot` to `C:\Program Files\UiPath\Studio\UiRobot.exe`. The
+> quoting is what those runs established; **the path is not** — a day later the same literal was an
+> empty directory. Discover it.
 
 ```bash
 # Command Prompt / bash take the other quoting, from the tool's own examples. NOT run here.
@@ -155,8 +184,9 @@ the findings rather than under them:
 | | |
 |---|---|
 | **Package** | `DEMO-UC01.GoogleSearchHelloWorld` `1.0.0`, packed with `uip rpa pack` |
-| **Robot, 2026-11-04** | **UiRobot 24.10.25** at `C:\Program Files\UiPath\Studio\UiRobot.exe` — 7 runs |
-| **Robot, 2026-11-05** | **UiRobot 26.0.204.0** at `C:\Program Files\UiPathPlatform\Robot\26.0.204-cloud.25540\UiRobot.exe` — 2 runs |
+| **Robot, 2026-11-04** *(observed — not a path to copy)* | **UiRobot 24.10.25** at `C:\Program Files\UiPath\Studio\UiRobot.exe` — 7 runs |
+| **Robot, 2026-11-05** *(observed — not a path to copy)* | **UiRobot 26.0.204.0** at `C:\Program Files\UiPathPlatform\Robot\26.0.204-cloud.25540\UiRobot.exe` — 2 runs |
+| **Robot, 2026-12-15** *(observed — not a path to copy)* | **UiRobot 27.0.207-cloud.26361** at `C:\Program Files\UiPathPlatform\Robot\27.0.207-cloud.26361\UiRobot.exe`, found by the Robot Windows service. No run — recorded as a third data point for *where the path moves*, with Studio at the matching version under `...\UiPathPlatform\Studio\27.0.207-cloud.26361\` |
 | **Project's own pins**, read from the `.nupkg`'s `project.json` | `UiPath.UIAutomation.Activities.Runtime [26.10.4]`, `UiPath.UIAutomation.CLI [26.10.4]`, `UiPath.System.Activities.Runtime [23.10.6]`, `UiPath.Excel.Activities [2.22.4]`, `UiPath.Mail.Activities [1.22.1]`, `UiPath.Testing.Activities [23.10.1]` |
 | **`studioVersion`** | `23.10.8.0`, `targetFramework: Windows` |
 
@@ -302,7 +332,14 @@ case, which is why the table is printed first and why this is a reporter rather 
 > The 2026-11-04 runs used `C:\Program Files\UiPath\Studio\UiRobot.exe` (**UiRobot 24.10.25**).
 > By 2026-11-05 that directory was **empty** and the robot was
 > `C:\Program Files\UiPathPlatform\Robot\26.0.204-cloud.25540\UiRobot.exe` (**26.0.204.0**).
-> Ask for the path; never hardcode it from this file.
+> By 2026-12-15 it had moved again, to `...\UiPathPlatform\Robot\27.0.207-cloud.26361\`.
+>
+> **Discover the path; never hardcode it from this file** — `find-uipath-tools.ps1`, or the line
+> `preflight` prints. Three observations, three different paths, and the original one is now an
+> empty directory: that is as clear as evidence gets that the literal is the wrong thing to copy.
+> Asking a person was the old advice and it is a step worse than discovery — on the demo PC the
+> person did not know either, and the question was asked only *because* a fixed-path check had
+> already concluded, wrongly, that nothing was installed.
 >
 > **The exit-code finding reproduced on the newer robot**: both 2026-11-05 runs also returned
 > exit `0` with stdout `{}`. It is not a quirk of one build.
@@ -564,7 +601,7 @@ Stated plainly, because the difference matters:
 | The **`bash` / Command Prompt `--input` quoting** | **UNVERIFIED** — left as the tool's own example form; nothing here ran it |
 | **Exit code `0` and stdout `{}` on a FAILED transaction** | **VERIFIED by observation.** Two runs threw `ApplicationException` on transaction 1 with 3 `Error` lines each and still exited `0` with `{}` — identical to the five passing runs. **Reproduced on UiRobot 26.0.204.0** on 2026-11-05, so it is not a quirk of one build. Step 2a |
 | **`report-execution-log`'s `-Mark` / `-Offset` slice** | **VERIFIED on real runs**, 2026-11-05: a second run read from the first run's end offset returned **only the second run's job id**. All seven cases, including the faulted path against the 2026-11-04 log, are tabulated in Step 2b |
-| **The `UiRobot` install path in this file** | **STALE BY DESIGN — ask, do not copy.** `C:\Program Files\UiPath\Studio\` was correct on 2026-11-04 and was an **empty directory** on 2026-11-05; the robot had moved to `C:\Program Files\UiPathPlatform\Robot\26.0.204-cloud.25540\`. Part 0, fact 1 |
+| **The `UiRobot` install path in this file** | **STALE BY DESIGN — discover it, do not copy.** `C:\Program Files\UiPath\Studio\` was correct on 2026-11-04 and was an **empty directory** on 2026-11-05 (robot at `...\UiPathPlatform\Robot\26.0.204-cloud.25540\`), and had moved again by 2026-12-15 (`...\Robot\27.0.207-cloud.26361\`). Every literal path in this file is a dated observation. `find-uipath-tools.ps1` reads it off the machine and names the source; *Where `$UiRobot` comes from*, and Part 0 |
 | **That the execution log is the only outcome source for L4-local** | **VERIFIED** as the consequence of the row above: it is the only channel that distinguished the failed runs from the passing ones |
 | The log path `%LOCALAPPDATA%\UiPath\Logs\<date>_Execution.log` | **Verified** — read on this machine; the two failed runs are in `2026-11-04_Execution.log` |
 | That `UiRobot` has no connection-status verb | **Verified** — the verb list is `pack`, `trace`, `pip`, `connect`, `disconnect`, `flushlogs`, `version`, `execute`, `installprocess`, `help`. Hence Part 0 asks rather than probes |

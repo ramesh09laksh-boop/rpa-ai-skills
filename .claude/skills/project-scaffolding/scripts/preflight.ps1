@@ -52,7 +52,14 @@ param(
     # feed is Orchestrator-hosted, so that restore is an AUTHENTICATED read - it changes
     # nothing, but it signs in. Use this on a machine where that is not wanted, or where the
     # feed is known good and the restore is just slow.
-    [switch] $SkipFeedCheck
+    [switch] $SkipFeedCheck,
+
+    # Where UiPath Studio / UiRobot are, when they are somewhere this script would not look.
+    # Either the executable or a folder to search. Normally unnecessary: the discovery below
+    # asks the machine rather than guessing, including a running process, the Robot service and
+    # the registry. Set UIPATH_STUDIO_PATH / UIPATH_ROBOT_PATH instead to answer once per PC.
+    [string] $StudioPath,
+    [string] $RobotPath
 )
 
 Set-StrictMode -Version Latest
@@ -61,8 +68,14 @@ $ErrorActionPreference = 'Continue'
 $script:Blocking = 0
 $script:Warned = 0
 $script:StudioHasProject = $false
+$script:StudioVersion = $null  # printed next to the capture pin: the pin was verified on 26.x
 $script:AssetKeys = @()      # Assets-sheet row names, if we can read them
 $script:QueueName = $null    # configured OrchestratorQueueName, if we can read it
+
+# Tool discovery lives in its own file so preflight, report-execution-log and anything else that
+# needs a path all ask the same question the same way. Dot-sourced: the functions are used here,
+# and the file's own report is not.
+. (Join-Path (Split-Path -Parent $PSCommandPath) 'find-uipath-tools.ps1')
 
 function Report {
     param(
@@ -361,14 +374,29 @@ else {
 }
 
 # --- 5. Studio (needed by the Studio-IPC commands: validate, run, uia) --------
-$studio = @(
-    "$env:ProgramFiles\UiPath\Studio\UiPath.Studio.exe",
-    "${env:ProgramFiles(x86)}\UiPath\Studio\UiPath.Studio.exe",
-    "$env:LOCALAPPDATA\Programs\UiPath\Studio\UiPath.Studio.exe"
-) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+#
+# This used to test three fixed paths under `...\UiPath\Studio\` and report "not found in the
+# usual locations" otherwise. On a PC with Studio installed under
+# `C:\Program Files\UiPathPlatform\Studio\27.0.207-cloud.26361\` and RUNNING with the project
+# open, that produced "Studio is not installed" and stopped two stages short of L3. The layout
+# it missed was already recorded in this repo. See find-uipath-tools.ps1 for the full story and
+# the search order.
+$tools = Find-UiPathTools -StudioPath $StudioPath -RobotPath $RobotPath -ProjectPath $ProjectPath
+$studioResult = $tools.Studio
+$studio = if ($studioResult.Found) { $studioResult.Path } else { $null }
 
 if ($studio) {
-    Report ok 'UiPath Studio' $studio
+    $script:StudioVersion = $studioResult.Version
+    Report ok 'UiPath Studio' "$($studioResult.Version) - $studio (found by $($studioResult.SourceLabel))"
+    foreach ($n in $studioResult.Notes) { Report warn '  Studio note' $n '' }
+    if ($studioResult.Alternatives.Count -gt 0) {
+        # Two Studios installed is a fact a person needs told rather than a thing to silently
+        # pick from: the newest is chosen here, and a stage may well want the other one.
+        Report warn '  other Studio installs' `
+            ("$($studioResult.Alternatives.Count) other version(s) present: " +
+             ($studioResult.Alternatives -join '; ')) `
+            'the newest was chosen; pass -StudioPath to use a different one'
+    }
     if ($uipOk) {
         try {
             $inst = & uip rpa instances list --output json 2>$null | ConvertFrom-Json
@@ -380,9 +408,31 @@ if ($studio) {
             else {
                 $withProject = @($running | Where-Object { $_.ProjectDirectory -and $_.ProjectDirectory -ne '(none)' })
                 if ($withProject.Count -eq 0) {
-                    Report warn 'Studio instance' `
-                        "$($running.Count) running, none with a project open (ProjectDirectory '(none)')" `
-                        'open the project in Studio - a run will otherwise fail with "The workflow cannot be found"'
+                    # `instances list` lists the CLI's own headless Studio (Helm) alongside real
+                    # ones, so "N running" on its own is misleading: on this machine the single
+                    # instance was UiPath.Studio.Helm.exe with Studio not started at all. Saying
+                    # "none with a project open - open the project in Studio" there sends someone
+                    # to a window that is not on screen. Name what is actually running.
+                    $images = @($running | ForEach-Object {
+                            $instId = if ($_.PSObject.Properties['ProcessId']) { $_.ProcessId } else { $null }
+                            if ($instId) {
+                                try { [IO.Path]::GetFileName((Get-Process -Id ([int] $instId) -ErrorAction Stop).Path) }
+                                catch { $null }
+                            }
+                        } | Where-Object { $_ })
+                    $realStudio = @($images | Where-Object { $_ -ieq 'UiPath.Studio.exe' })
+
+                    if ($images.Count -gt 0 -and $realStudio.Count -eq 0) {
+                        Report warn 'Studio instance' `
+                            ("$($running.Count) instance(s), but only $(($images | Select-Object -Unique) -join ', ') - " +
+                             'the CLI provisions its own headless Studio, and UiPath Studio itself is NOT running') `
+                            'uip rpa studio start, then open this project in Studio - validate / run / uia need a real instance with the project open'
+                    }
+                    else {
+                        Report warn 'Studio instance' `
+                            "$($running.Count) running, none with a project open (ProjectDirectory '(none)')" `
+                            'open the project in Studio - a run will otherwise fail with "The workflow cannot be found"'
+                    }
                 }
                 else {
                     $script:StudioHasProject = $true
@@ -394,8 +444,33 @@ if ($studio) {
     }
 }
 else {
-    Report warn 'UiPath Studio' 'not found in the usual locations' `
-        'needed for L3/L4 and for the Studio-IPC commands; pass --studio-dir if it is installed elsewhere'
+    # NOT "not installed". This is a statement about the search, and it ends in a question.
+    # The fix line names a parameter that EXISTS -- the old one pointed at `--studio-dir`, which
+    # never did, so the one actionable thing in the message was unusable.
+    foreach ($n in $studioResult.Notes) { Report warn '  Studio note' $n '' }
+    Report warn 'UiPath Studio' $studioResult.Message `
+        'needed for L3/L4 and the Studio-IPC commands. Re-run with -StudioPath <path-or-folder>, or set UIPATH_STUDIO_PATH once for this PC'
+}
+
+# --- 5b. UiRobot --------------------------------------------------------------
+# Stage 7b's L4-local run is `UiRobot execute`, so the robot's path is a prerequisite of a
+# documented stage and was never checked here at all. It is reported, not required: plenty of
+# useful work happens on a machine with no robot, and `uip rpa run` needs none.
+$robotResult = $tools.Robot
+if ($robotResult.Found) {
+    Report ok 'UiRobot' "$($robotResult.Version) - $($robotResult.Path) (found by $($robotResult.SourceLabel))"
+    foreach ($n in $robotResult.Notes) { Report warn '  UiRobot note' $n '' }
+    if ($robotResult.Alternatives.Count -gt 0) {
+        Report warn '  other UiRobot installs' `
+            ("$($robotResult.Alternatives.Count) other version(s) present: " +
+             ($robotResult.Alternatives -join '; ')) `
+            'the newest was chosen; pass -RobotPath to use a different one'
+    }
+}
+else {
+    foreach ($n in $robotResult.Notes) { Report warn '  UiRobot note' $n '' }
+    Report warn 'UiRobot' $robotResult.Message `
+        'needed for L2b `UiRobot pack` and the L4-local run at stage 7b, not before. Re-run with -RobotPath <path-or-folder>, or set UIPATH_ROBOT_PATH'
 }
 
 # --- 6. project-specific checks ----------------------------------------------
@@ -448,6 +523,21 @@ else {
     # needs that package. Several templates legitimately carry UIAutomation.Activities (for UI
     # activities at runtime) without the CLI, so keying the skip on Activities alone reported a
     # blocking failure on the Dispatcher template, which never captures anything.
+    # The pin and the TOOLING it was verified against are reported together, because the pin
+    # alone is not the whole claim. `26.10.4` was verified with 26.x Studio/Robot; this estate is
+    # now shipping 27.0. That combination has not been proven, and if the capture smoke test
+    # below fails on 27.x it is the first suspect -- not the package versions, which is where the
+    # old message sent people. Do NOT change the pin without a run that proves the new one; the
+    # rule and its single home are the `web` skill, "The capture pin".
+    $studioNote = if ($script:StudioVersion) {
+        $major = [regex]::Match([string] $script:StudioVersion, '^(\d+)')
+        if ($major.Success -and [int] $major.Groups[1].Value -ge 27) {
+            " (Studio $($script:StudioVersion) - the pin was verified on 26.x tooling, so this pairing is UNPROVEN; if capture fails below, suspect it first)"
+        }
+        else { " (Studio $($script:StudioVersion))" }
+    }
+    else { ' (Studio version unknown - not found above)' }
+
     if (-not $cli) {
         $detail = if ($act) {
             "no UiPath.UIAutomation.CLI - this project does not capture selectors (Activities is $actV)"
@@ -455,11 +545,11 @@ else {
         Report skip 'capture pin' $detail 'to enable capture, add BOTH packages at 26.10.4'
     }
     elseif ($actV -eq $wanted -and $cliV -eq $wanted) {
-        Report ok 'capture pin' "Activities and CLI both $wanted"
+        Report ok 'capture pin' "Activities and CLI both $wanted$studioNote"
     }
     else {
         Report fail 'capture pin' `
-            ("Activities='$actV' CLI='$cliV' - both must be $wanted. A mismatch makes " +
+            ("Activities='$actV' CLI='$cliV' - both must be $wanted$studioNote. A mismatch makes " +
              '`uip rpa uia` list ZERO subcommands, which reads as the CLI being unavailable') `
             "set both to [$wanted] in project.json and restore"
     }
