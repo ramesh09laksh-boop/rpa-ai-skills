@@ -14,6 +14,12 @@ processed 0 transactions is a **failure** at either level. Load `standards`
 
 **This estate is Automation Suite, not Automation Cloud.** Nothing here assumes Cloud.
 
+**If `Documentation/Progress.md` records no Orchestrator connection, offer `/connect` by name**
+before asking anything else: *"this step needs this PC connected to Orchestrator TST — type
+`/connect` and I will walk you through it, one step at a time."* Say once why it was not needed
+earlier: everything before this stage runs on this PC alone. Do not ask the person to run
+`uip login` themselves as a bare instruction; that is what `/connect` is for.
+
 **Ask the user once, together, in one message** — not one question per step — and record the
 answers in the project's own `AGENTS.md` Environment block:
 

@@ -6,6 +6,13 @@ argument-hint: "[TestData.xlsx]"
 The test-data workbook, if one was given: `$ARGUMENTS`. If it is empty, ask which workbook to
 read, and read the SDD alongside it.
 
+**If there is no workbook, do not stall — build sample data and say so in one line.** The happy
+path for each transaction type, plus each named business exception, from the SDD and any worked
+examples in the PDD. Mark **every** invented value `[SAMPLE — confirm]` and list them in
+`Documentation/Progress.md` under Open Questions. `uc-delivery` and `standards` own what a sample
+row is and is not; the two rules that do not bend are that a sample row is never observed data,
+and that **no test case is marked passed without a run**.
+
 **Load the `uc-delivery` skill and run its stage 6.** It owns the gate — `Tests.xlsx` built, and
 **no case marked passed without a run**. Load `standards` (`references/test-data.md`) and
 `security`.

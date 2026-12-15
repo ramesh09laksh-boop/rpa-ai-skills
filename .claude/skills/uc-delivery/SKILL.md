@@ -14,7 +14,9 @@ If you know exactly which stage you are on, go straight to that skill. This file
 **`/start` is the user entry point onto this skill** — `/start` to resume and see the stage
 list, `/start <number>` to jump to a stage, `/start next` to continue. It chooses *where to
 begin* and hands the work straight here; every gate, decision and safety rail below still
-applies, and wins over anything the command says.
+applies, and wins over anything the command says. **`/connect` is the one other command a
+non-specialist needs**, and only from stage 7b: it walks them through connecting this PC to
+Orchestrator TST.
 
 ## Before anything: preflight and state
 
@@ -55,6 +57,24 @@ So: **list every `SKIP` back to the user as something they must confirm**, name 
 it (usually whoever owns the robot or the Orchestrator folder), and say that you are proceeding
 with it unverified. Do not report a preflight with SKIPs as "environment ready". Detail: the
 `standards` skill, `references/end-to-end-run.md` Part 1.
+
+### Before we start — collect what the run will need, once
+
+On a new project, or one with no `Progress.md`, **ask for everything the run needs up front, in
+plain language, before the first command**: the process document, whether the application can be
+open on this PC for the capture step, whether a test-data workbook exists, and whether this PC
+will be connected to Orchestrator TST at stage 7b. One question per message; skip anything the
+SDD or `Progress.md` already answers; record the answers in `Progress.md` so a resumed session
+does not re-ask. Then print one screen saying what will happen and where it will pause, and
+start — the checklist **was** the asking.
+
+Exact wording, the `Progress.md` block, the summary screen, and how to say the evidence ladder in
+words a non-specialist can act on: `references/before-we-start.md`.
+
+This is what stops the three failures that a non-developer actually hits: a capture stage that
+silently downgrades to placeholders, an Orchestrator question nobody can answer, and a test
+stage waiting on a workbook that does not exist. Each is handled at its stage below, but all
+three are *decided* here.
 
 **`Documentation/Progress.md` is the state of the build.** Update it after **every** item —
 done / blocked / next, with the command that proved "done". A restart then resumes instead of
@@ -119,13 +139,25 @@ TST in the Orchestrator folder, on a robot, with the SDD acceptance table (the
 (`uip rpa run`, Studio Debug) or a mocked run is **L3 at most**. L4-local is the default
 end-to-end run and needs no `uip login`; L4 is **ask-first**.
 
+**Say the level in words wherever a person reads it** — in `Progress.md` and in anything shown
+back to the user. The rungs are not renamed; each one says what it means:
+
+```
+✅ checked (L1) → ✅ builds (L2) → ✅ packaged (L2b) → ✅ opens clean in Studio (L3)
+→ ✅ ran on this PC (L4-local) → ⏳ waiting: run on a robot (L4)
+```
+
+And state plainly, the first time a run is reported: **`UiRobot execute` exits with code 0 even
+when a transaction failed.** The result comes from the execution log and the acceptance table,
+never from the exit code.
+
 | # | Stage | Load | Gate |
 |---|---|---|---|
 | 1 | PDD → SDD | `standards` (`references/sdd-outline.md`), `security` | Every transaction type and its work-item columns defined; Open Questions listed |
 | 2 | SDD → Project | `project-scaffolding` | **L3**, and the project folder renamed off the template's name |
 | 3 | Wire the Framework | `standards` (`references/wiring-the-framework.md`), `security` | **L3**; the 0-transaction guard observed firing **on `GetTransactionData` alone, both directions**; and a report carrying all four required blocks |
 | 4–5 | Capture **and** develop, one workflow at a time | `web` + `standards` + the app skill(s); `pdd-sdd-scaffolding` only in OFFLINE mode | Every row of `Documentation/Leaf_Ledger.md` reads `yes`, **and** each workflow was run once against the live application with the command recorded. `.objects/` committed |
-| 6 | Test data → tests | `standards` (`references/test-data.md`), `security` | `Tests.xlsx` built; no case marked passed without a run |
+| 6 | Test data → tests | `standards` (`references/test-data.md`), `security` | `Tests.xlsx` built; no case marked passed without a run. **No workbook is not a blocker** — build sample data and mark every invented value |
 | 7 | Review | `standards`, `security`, app skill(s) | Analyzer clean, **and the report names which rule set ran** |
 | 7b | End-to-end run | `standards` (`references/end-to-end-run.md`), `security` | **L4-local (folder: …)** by default — the packed package run by the local UiRobot in a folder, with the acceptance table. Then **L4** (**ask first**) — a real job on a robot. A Successful run that processed 0 transactions is a failure at either level |
 | 8 | UAT readiness | all of the above | **L4** — a real job, with state, logs and the SDD acceptance table. L4-local does not substitute |
@@ -142,6 +174,18 @@ and treat `project-folder-not-renamed` (error) or `folder-name-mismatch` (warnin
 `validate-project` as blocking the stage. Checklist: the `project-scaffolding` skill,
 `references/instantiating-templates.md`.
 
+**A project that will capture gets the capture pin fixed automatically, at stage 2 and again
+before the first capture in 4–5.** Both UI Automation packages have to be at the estate's capture
+version or `uip rpa uia` lists zero subcommands, which reads as a broken CLI and costs an
+afternoon. The `project-scaffolding` skill, `scripts/set-capture-pin.ps1` / `.sh` does it: run it
+**without asking** — it edits only the project's own `project.json` — then commit that change on
+its own, saying why. **One part is ask-first:** the `uip rpa restore` that makes the pin take
+effect signs in to an Orchestrator-hosted feed, so ask the single plain yes/no question before
+passing `-Restore`, and edit `project.json` either way. It refuses on a project that captures
+nothing, such as a Dispatcher, and that must stay true. The rule itself — which projects, which
+version, why both packages — is the `web` skill, *The capture pin*; `preflight` still only
+reports it and still changes nothing.
+
 **Stages 4 and 5 are one loop, not two stages.** Per workflow: place and name → capture → link →
 **re-run `validate-project`** → author → run once → pack → ledger row → commit → next workflow.
 Capturing every screen first and authoring afterwards is what let a project with a live session
@@ -149,6 +193,16 @@ ship `TODO_SELECTOR` placeholders and no capture at all. In LIVE mode a whole wo
 deferred to `TODO_SELECTOR`; only an individual target that fails the registration gate is, with
 the reason recorded. Ledger template and column meanings: the `standards` skill,
 `references/leaf-ledger.md`.
+
+**No live session is a pause, never a quiet downgrade to OFFLINE.** Reaching the capture step
+with nothing on screen means **stop and say what to do**, in words that assume no background:
+start Studio and open this project (`uip rpa studio start` — the capture tool lists no
+subcommands without it), open the application and log in with the **robot's** account, then
+*"type `/start next` when ready"*. Report the preflight capture smoke test in plain words too,
+not as a raw `FAIL` / `SKIP` line. OFFLINE is used **only** when the person explicitly chooses
+it; then the stage summary and `Progress.md` both repeat that capture is outstanding, and **the
+gate does not pass**. The wording to use, and why this is the failure a non-developer actually
+hits: the `standards` skill, `references/studio-checkpoints.md`, Checkpoint 5.
 
 **`validate-project` is in that loop because linking is a code-generation step, and L1 is not a
 once-before-authoring gate.** Linking rewrites the workflow and injects `sd:` / `sd1:`
@@ -209,6 +263,22 @@ or not:
 2. **Per-application counts** — for every application the SDD names: opened in `InitAllApplications` / closed in `CloseAllApplications` / killed in `KillAllProcesses`, as three numbers side by side; plus arms in `Process.xaml` vs transaction types in the SDD.
 3. **The level reached, with the command verbatim**, and how many signature-only stubs exist, by name.
 4. **The guard status** — `observed` with the command, its `Error` line and the negative-control result, or `not observed` and what is outstanding. *"The guard is in the XAML"* is not a status.
+
+**Stage 6 does not wait for a workbook that does not exist.** Build sample rows from the SDD and
+any worked examples in the PDD — the happy path for **each** transaction type, plus **each**
+named business exception — mark every invented value `[SAMPLE — confirm]`, and list them in
+`Progress.md` under Open Questions. The existing rules are unchanged and are what make this
+safe: a sample row is never *Observed* data, so anything derived from it stays
+`[UC-SPECIFIC — replace]`, and **no test case is marked passed without a run**. The `standards`
+skill, `references/test-data.md` → *When there is no workbook at all*.
+
+**Stage 7b is where Orchestrator first matters, and `/connect` is how a non-developer gets
+there.** When 7b is reached and `Progress.md` records no connection, offer it by name — *"this
+step needs this PC connected to Orchestrator TST; type `/connect` and I will walk you through
+it"* — and say once why it was not needed earlier: **everything before 7b runs on this PC
+alone.** `/connect` asks one approval question, then takes the sign-in, the machine's robot and
+the folder a step at a time. **TST only, never PRD.** The walkthrough: the `standards` skill,
+`references/connecting-to-orchestrator.md`.
 
 Stages 3 and 4–5 are the ones most often skipped, and both fail silently: an unwired Framework
 runs green on **zero** transactions, and an unresolved selector fails only when the robot runs.
@@ -383,6 +453,12 @@ settled rather than re-decided per project.
 
 Full map, keyed by tool and version: the `project-scaffolding` skill,
 `references/cli-command-map.md`.
+
+## References
+
+- `references/before-we-start.md` — the four things to ask a new project's owner, once, in plain
+  language, before the first command; where to record them; the one-screen plan to print; and how
+  to say the evidence ladder so a non-specialist can act on it
 
 ## Related skills
 
